@@ -232,6 +232,7 @@
       <div id="pair-status-box" class="mt-4 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">
         Estado: Verificando...
       </div>
+      <div id="diag" class="mt-2 text-[10px] text-slate-500 text-center break-all"></div>
     </div>
   </div>
 
@@ -354,6 +355,8 @@
     let es = null, esFails = 0, reconnectT = null, pollT = null, sseRetryT = null, lastActivity = 0;
     let flushing = false, flushT = null, toastQueue = [], toastT = null, saveT = null;
     let netKind = 'wait', netText = 'Conectando...';
+    const APP_V = 'v5';
+    const diag = { rx: 0, prx: 0, tx: 0, err: '' };
 
     function genRoomCode() {
       const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
@@ -362,7 +365,7 @@
     function topicName() { return 'vicequest_gtavi_room_' + state.roomCode.replace(/[^A-Z0-9-]/g, ''); }
     function sinceParam() { return encodeURIComponent(state.lastId || 'all'); }
     function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
-    function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(saveState, 60); }
+    function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(() => { saveState(); refreshNet(); }, 60); }
 
     function timeAgo(ts) {
       const s = Math.max(0, (Date.now() - ts) / 1000);
@@ -381,6 +384,8 @@
         t = (netKind === 'poll' ? 'En línea (respaldo)' : 'En línea') + (state.partnerSeenAt ? ' · pareja vista ' + timeAgo(state.partnerSeenAt) : ' · esperando pareja');
       } else if (netKind === 'off') ui = 'error';
       updateConnUI(ui, t + pend);
+      const dg = document.getElementById('diag');
+      if (dg) dg.textContent = `${APP_V} · sala ${state.roomCode} · recibidos ${diag.rx} (de tu pareja: ${diag.prx}) · enviados ${diag.tx}` + (diag.err ? ' · ERROR: ' + diag.err : '');
     }
     function netProblem() { navigator.onLine ? setNet('wait', 'Reconectando...') : setNet('off', 'Sin conexión a internet'); }
 
@@ -395,11 +400,12 @@
       if (!m.id || state.seenIds.includes(m.id)) return;
       state.seenIds.push(m.id);
       if (state.seenIds.length > 400) state.seenIds.shift();
-      state.lastId = m.id;
+      state.lastId = m.id; diag.rx++;
       let d;
       try { d = JSON.parse(m.message); } catch (e) { return; }
       if (!d || typeof d !== 'object' || d.senderId === DEVICE_ID) return;
 
+      diag.prx++;
       state.partnerSeenAt = Math.max(state.partnerSeenAt || 0, (m.time || 0) * 1000);
       if (typeof d.name === 'string' && d.name.trim()) state.partnerName = d.name.trim().slice(0, 20);
       if (typeof d.push === 'string' && /^vqpush_[a-z0-9]{10,40}$/.test(d.push)) {
@@ -446,10 +452,11 @@
           body = JSON.stringify(p);
         }
         const r = await fetch(`${NTFY}/${topicName()}`, { method: 'POST', body, signal: c.signal });
-        if (r.ok) return { ok: true };
+        if (r.ok) { diag.tx++; diag.err = ''; return { ok: true }; }
+        diag.err = 'HTTP ' + r.status;
         if (r.status === 429 || r.status >= 500) return { retry: (parseInt(r.headers.get('Retry-After')) || 30) * 1000, limited: r.status === 429 };
         return { fatal: true };
-      } catch (e) { return { retry: 0 }; } finally { clearTimeout(to); }
+      } catch (e) { diag.err = 'sin respuesta de ntfy (' + (e && e.name) + ')'; return { retry: 0 }; } finally { clearTimeout(to); }
     }
     function queueEvent(payload) { state.outbox.push({ payload, tries: 0 }); persist(); refreshNet(); flushOutbox(); }
     async function flushOutbox() {
@@ -486,7 +493,10 @@
       const q = `title=${encodeURIComponent(n.t)}&priority=4&click=${encodeURIComponent(location.origin + location.pathname)}`;
       fetch(`${NTFY}/${state.partnerPush}?${q}`, { method: 'POST', body: n.m }).catch(() => {});
     }
-    function sendHello() { if (navigator.onLine) postEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar, push: state.pushTopic }); }
+    function sendHello() {
+      if (state.outbox.some(e => e.payload.type === 'HELLO')) return;
+      queueEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar, push: state.pushTopic });
+    }
 
     // ---- Recepción en vivo: UNA conexión SSE (en vez de 24+ peticiones/min que ntfy bloqueaba con 429)
     function stopStream() {
@@ -504,6 +514,7 @@
         setNet('live'); flushOutbox();
         if (Date.now() - (state.lastHello || 0) > 300000) { state.lastHello = Date.now(); persist(); sendHello(); }
       };
+      src.addEventListener('keepalive', () => { lastActivity = Date.now(); });
       src.onmessage = (ev) => {
         lastActivity = Date.now();
         let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
@@ -817,7 +828,9 @@
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
+      const hadSW = !!navigator.serviceWorker.controller;
+      navigator.serviceWorker.addEventListener('controllerchange', () => { if (hadSW) location.reload(); });
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).then(r => r.update()).catch(() => {});
     }
 
     render();
