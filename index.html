@@ -1,20 +1,17 @@
+<!-- index.html (REEMPLAZA TU ARCHIVO ACTUAL CON ESTE) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
   <meta name="theme-color" content="#0b132b" />
-  <meta name="apple-mobile-web-app-capable" content="yes" />
-  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <title>VICE QUEST // Misiones de Pareja</title>
   <link rel="manifest" href="manifest.json" />
   <link rel="icon" type="image/svg+xml" href="icon.svg" />
-  <link rel="apple-touch-icon" href="icon.svg" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     body {
       background-color: #070b19;
@@ -23,10 +20,7 @@
       overscroll-behavior-y: contain;
       -webkit-tap-highlight-color: transparent;
     }
-    .font-hud {
-      font-family: 'Oswald', sans-serif;
-      letter-spacing: 0.03em;
-    }
+    .font-hud { font-family: 'Oswald', sans-serif; letter-spacing: 0.03em; }
     .gta-card-pink {
       background: linear-gradient(135deg, rgba(16, 26, 56, 0.94) 0%, rgba(11, 18, 40, 0.97) 100%);
       border-top: 3px solid #ff2e93;
@@ -48,17 +42,13 @@
       0% { transform: translateY(-120%) scale(0.95); opacity: 0; }
       100% { transform: translateY(0) scale(1); opacity: 1; }
     }
-    .animate-hud {
-      animation: slideHud 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
-    }
+    .animate-hud { animation: slideHud 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards; }
     @keyframes missionPassed {
       0% { transform: scale(0.7); opacity: 0; }
       60% { transform: scale(1.06); opacity: 1; }
       100% { transform: scale(1); opacity: 1; }
     }
-    .animate-passed {
-      animation: missionPassed 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
-    }
+    .animate-passed { animation: missionPassed 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards; }
   </style>
 </head>
 <body class="vice-bg min-h-screen flex flex-col select-none">
@@ -70,10 +60,8 @@
         👩🏻
       </div>
       <div class="flex-1 min-w-0">
-        <div id="hud-toast-title" class="font-hud text-xl font-bold uppercase text-white leading-tight truncate">
-          NUEVA MISIÓN
-        </div>
-        <div id="hud-toast-sub" class="text-xs font-semibold text-pink-400 flex items-center gap-1 mt-0.5">
+        <div id="hud-toast-title" class="font-hud text-xl font-bold uppercase text-white leading-tight truncate">NUEVA MISIÓN</div>
+        <div class="text-xs font-semibold text-pink-400 flex items-center gap-1 mt-0.5">
           <span>+♥</span> <span id="hud-toast-appreciate">Tu pareja apreciará esto</span>
         </div>
         <p id="hud-toast-desc" class="text-sm text-slate-200 mt-1 leading-snug line-clamp-2"></p>
@@ -94,18 +82,18 @@
     </div>
   </div>
 
-  <!-- HEADER PRINCIPAL -->
+  <!-- HEADER -->
   <header class="sticky top-0 z-30 bg-[#070b19]/90 backdrop-blur-md border-b border-white/10 px-4 py-3">
     <div class="max-w-md mx-auto flex items-center justify-between">
       <div class="flex items-center gap-2.5">
-        <div class="w-8 h-8 rounded bg-gradient-to-tr from-pink-500 to-cyan-400 flex items-center justify-center font-hud font-bold text-slate-950 text-lg shadow-lg shadow-pink-500/20">
+        <div class="w-8 h-8 rounded bg-gradient-to-tr from-pink-500 to-cyan-400 flex items-center justify-center font-hud font-bold text-slate-950 text-lg">
           VI
         </div>
         <div>
           <h1 class="font-hud text-lg font-bold tracking-wider uppercase leading-none text-white">VICE QUEST</h1>
           <div class="flex items-center gap-1.5 mt-0.5">
             <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span id="conn-text" class="text-[11px] text-slate-400 font-medium">Conectando servidor...</span>
+            <span id="conn-text" class="text-[11px] text-slate-300 font-medium">Iniciando...</span>
           </div>
         </div>
       </div>
@@ -116,7 +104,7 @@
           <span id="love-points">0</span>
         </div>
         <button onclick="openModal('pair-modal')" class="bg-pink-600/20 hover:bg-pink-600/30 border border-pink-500/40 text-pink-300 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
-          <span>🔗</span> Pareja
+          <span>🔗</span> Sala
         </button>
         <button onclick="openModal('profile-modal')" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 p-1.5 rounded-lg text-xs transition" title="Perfil">
           ⚙️
@@ -124,19 +112,6 @@
       </div>
     </div>
   </header>
-
-  <!-- BANNER INSTALAR APP (PWA) -->
-  <div id="install-banner" class="hidden max-w-md mx-auto w-full px-4 pt-3">
-    <div class="bg-gradient-to-r from-pink-600/25 to-cyan-600/25 border border-pink-500/30 rounded-xl p-3 flex items-center justify-between gap-3">
-      <div class="text-xs">
-        <div class="font-bold text-white">📲 Instalar en tu teléfono</div>
-        <div class="text-slate-300 mt-0.5">Úsala como app nativa en pantalla completa.</div>
-      </div>
-      <button id="btn-install-pwa" class="bg-pink-500 hover:bg-pink-400 text-white font-bold text-xs px-3 py-2 rounded-lg shrink-0 shadow">
-        Instalar
-      </button>
-    </div>
-  </div>
 
   <!-- CONTENIDO PRINCIPAL -->
   <main class="flex-1 max-w-md mx-auto w-full px-4 pt-4 pb-24">
@@ -171,7 +146,7 @@
       </div>
 
       <div class="mb-3">
-        <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ideas rápidas estilo GTA VI</label>
+        <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ideas rápidas</label>
         <div class="flex gap-1.5 overflow-x-auto pb-1">
           <button type="button" onclick="fillPreset('FLOWERS FOR A LADY', 'Traer flores o un detalle sorpresa hoy.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">💐 Flores</button>
           <button type="button" onclick="fillPreset('LATE NIGHT CRAVINGS', 'Conseguir algo rico para comer juntos esta noche.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">🍔 Antojo</button>
@@ -213,7 +188,7 @@
     </div>
   </div>
 
-  <!-- MODAL: CONECTAR SALA COMPARTIDA (MQTT WSS) -->
+  <!-- MODAL: SALA COMPARTIDA HTTPS -->
   <div id="pair-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-[#0d152e] border border-cyan-500/40 w-full max-w-md rounded-2xl p-5 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
@@ -221,12 +196,11 @@
         <button onclick="closeModal('pair-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Ambos dispositivos deben estar en la <strong>misma Sala</strong>. Comparte el enlace o escribe exactamente el mismo código de sala en ambos.
+        Ambos dispositivos deben usar el <strong>mismo código de sala</strong>. Comparte el link o escribe el mismo código en los dos.
       </p>
 
-      <!-- SALA ACTUAL -->
       <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
-        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Sala Activa Actual</div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tu Sala Actual</div>
         <div class="flex items-center justify-between mt-1">
           <span id="my-room-code" class="font-hud text-2xl font-bold tracking-widest text-cyan-400">VQ-0000</span>
           <button onclick="copyInviteLink()" class="bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">
@@ -235,9 +209,8 @@
         </div>
       </div>
 
-      <!-- UNIRSE A SALA DE PAREJA -->
       <div class="space-y-2">
-        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Unirse al código de sala de tu pareja</label>
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Cambiar a la sala de tu pareja</label>
         <div class="flex gap-2">
           <input id="room-code-input" type="text" placeholder="EJ: VQ-8492" class="flex-1 bg-black/40 border border-white/15 focus:border-cyan-400 rounded-lg px-3 py-2 text-white font-hud uppercase tracking-wider outline-none" />
           <button onclick="joinRoomFromInput()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs px-4 py-2 rounded-lg uppercase">
@@ -247,7 +220,7 @@
       </div>
 
       <div id="pair-status-box" class="mt-4 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">
-        Estado: Conectando...
+        Estado: Verificando...
       </div>
     </div>
   </div>
@@ -288,8 +261,9 @@
   </div>
 
   <script>
-    const STORAGE_KEY = 'vice_quest_mqtt_v2';
-    const DEVICE_ID = 'dev-' + Math.random().toString(36).substring(2, 10);
+    const STORAGE_KEY = 'vice_quest_https_v3';
+    const DEVICE_ID = localStorage.getItem('vq_device_id') || ('dev-' + Math.random().toString(36).substring(2, 10));
+    localStorage.setItem('vq_device_id', DEVICE_ID);
 
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
       roomCode: 'VQ-' + Math.floor(1000 + Math.random() * 9000),
@@ -298,10 +272,10 @@
       partnerName: 'Mi Pareja',
       partnerAvatar: '💖',
       lovePoints: 0,
+      lastEventTs: 0,
       missions: []
     };
 
-    // Si abrió un enlace ?room=VQ-XXXX, adoptar esa sala automáticamente
     const urlParams = new URLSearchParams(window.location.search);
     const urlRoom = urlParams.get('room') || urlParams.get('pair');
     if (urlRoom && urlRoom.trim()) {
@@ -310,17 +284,14 @@
     }
 
     let currentTab = 'inbox';
-    let client = null;
-    let subscribedTopic = '';
     let partnerOnline = false;
-    let deferredPrompt = null;
+    let pollTimer = null;
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
       render();
     }
 
-    // SONIDO HUD
     function playHudSound(type = 'new') {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -367,118 +338,117 @@
       if (navigator.vibrate) navigator.vibrate([100, 50, 150]);
 
       clearTimeout(window.toastTimer);
-      window.toastTimer = setTimeout(() => {
-        toast.classList.add('hidden');
-      }, 5000);
+      window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 5000);
     }
 
-    // CONEXIÓN MQTT SOBRE WEBSOCKETS SEGUROS (WSS) - FUNCIONA ENTRE CUALQUIER RED
-    function initRealtime() {
-      updateConnUI('connecting', `Conectando a ${state.roomCode}...`);
+    // CANAL HTTPS PUERTO 443 (NTFY JSON STREAM/POLL) - CERO BLOQUEOS DE RED
+    function getTopicUrl(poll = false) {
+      const cleanRoom = state.roomCode.replace(/[^A-Z0-9-]/g, '');
+      const topic = `vicequest_gtavi_room_${cleanRoom}`;
+      return poll
+        ? `https://ntfy.sh/${topic}/json?poll=1&since=30m`
+        : `https://ntfy.sh/${topic}`;
+    }
 
-      client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
-        clientId: 'vq_' + DEVICE_ID + '_' + Math.floor(Math.random() * 1000),
-        clean: true,
-        connectTimeout: 5000,
-        reconnectPeriod: 2000
-      });
+    async function sendEvent(payload) {
+      try {
+        // Evitar enviar fotos base64 muy pesadas por el canal de eventos
+        const safeAvatar = (payload.avatar && payload.avatar.length > 500) ? '💖' : payload.avatar;
+        if (payload.mission && payload.mission.fromAvatar && payload.mission.fromAvatar.length > 500) {
+          payload.mission = { ...payload.mission, fromAvatar: '💖' };
+        }
+        const body = JSON.stringify({
+          ...payload,
+          avatar: safeAvatar,
+          senderId: DEVICE_ID,
+          ts: Date.now()
+        });
+        await fetch(getTopicUrl(false), {
+          method: 'POST',
+          body
+        });
+      } catch (e) {
+        console.warn('Error enviando evento:', e);
+      }
+    }
 
-      client.on('connect', () => {
-        subscribeToRoom(state.roomCode);
-      });
+    async function syncEvents() {
+      try {
+        const res = await fetch(getTopicUrl(true), { cache: 'no-store' });
+        if (!res.ok) throw new Error('HTTP ' + res.status);
+        const rawText = await res.text();
+        const lines = rawText.trim().split('\n').filter(Boolean);
 
-      client.on('reconnect', () => {
-        updateConnUI('connecting', 'Reconectando...');
-      });
+        let maxTs = state.lastEventTs || 0;
+        let sawPartner = false;
 
-      client.on('message', (topic, message) => {
-        try {
-          const data = JSON.parse(message.toString());
-          // Ignorar mensajes enviados por este mismo dispositivo
-          if (data.senderId === DEVICE_ID) return;
+        for (const line of lines) {
+          const wrapper = JSON.parse(line);
+          if (wrapper.event !== 'message' || !wrapper.message) continue;
+          let data;
+          try { data = JSON.parse(wrapper.message); } catch { continue; }
+          if (!data || data.senderId === DEVICE_ID) continue;
 
-          if (data.type === 'HELLO' || data.type === 'HELLO_ACK') {
-            partnerOnline = true;
-            if (data.name) state.partnerName = data.name;
-            if (data.avatar) state.partnerAvatar = data.avatar;
-            updateConnUI('paired', `En línea con ${state.partnerName} (${state.roomCode})`);
-            saveState();
+          sawPartner = true;
+          if (data.name) state.partnerName = data.name;
 
-            if (data.type === 'HELLO') {
-              publishMessage({
-                type: 'HELLO_ACK',
-                name: state.myName,
-                avatar: state.myAvatar
-              });
-            }
-          } else if (data.type === 'NEW_MISSION') {
-            partnerOnline = true;
-            updateConnUI('paired', `En línea con ${state.partnerName} (${state.roomCode})`);
-            const incomingMission = {
-              ...data.mission,
-              direction: 'inbox',
-              status: 'active'
-            };
-            if (!state.missions.some(m => m.id === incomingMission.id)) {
-              state.missions.unshift(incomingMission);
-              saveState();
-              showHudToast(incomingMission);
-              sendBrowserNotification(incomingMission);
+          if (data.ts <= (state.lastEventTs || 0)) continue;
+          if (data.ts > maxTs) maxTs = data.ts;
+
+          if (data.type === 'NEW_MISSION' && data.mission) {
+            const incoming = { ...data.mission, direction: 'inbox', status: 'active' };
+            if (!state.missions.some(m => m.id === incoming.id)) {
+              state.missions.unshift(incoming);
+              showHudToast(incoming);
             }
           } else if (data.type === 'COMPLETE_MISSION') {
             const m = state.missions.find(item => item.id === data.missionId);
             if (m && m.status !== 'completed') {
               m.status = 'completed';
               state.lovePoints += 150;
-              saveState();
               triggerMissionPassed();
             }
           }
-        } catch (err) {
-          console.error('Error procesando mensaje:', err);
         }
-      });
-    }
 
-    function subscribeToRoom(room) {
-      if (!client || !client.connected) return;
-      if (subscribedTopic) {
-        client.unsubscribe(subscribedTopic);
+        if (sawPartner) partnerOnline = true;
+        if (maxTs > (state.lastEventTs || 0)) {
+          state.lastEventTs = maxTs;
+          saveState();
+        } else {
+          render();
+        }
+
+        updateConnUI(
+          partnerOnline ? 'paired' : 'ready',
+          partnerOnline
+            ? `Conectado con ${state.partnerName} (${state.roomCode})`
+            : `Sala ${state.roomCode} activa (esperando pareja)`
+        );
+      } catch (err) {
+        updateConnUI('error', 'Sin conexión a internet');
       }
-      subscribedTopic = `vicequest/pareja/sala/${room}`;
-      client.subscribe(subscribedTopic, { qos: 1 }, (err) => {
-        if (!err) {
-          updateConnUI('ready', partnerOnline
-            ? `En línea con ${state.partnerName} (${room})`
-            : `Sala ${room} lista (esperando pareja)`
-          );
-          publishMessage({
-            type: 'HELLO',
-            name: state.myName,
-            avatar: state.myAvatar
-          });
-        }
-      });
     }
 
-    function publishMessage(payload) {
-      if (!client || !client.connected || !subscribedTopic) return;
-      const envelope = JSON.stringify({
-        ...payload,
-        senderId: DEVICE_ID,
-        ts: Date.now()
-      });
-      client.publish(subscribedTopic, envelope, { qos: 1 });
+    function startSyncLoop() {
+      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
+      syncEvents();
+      clearInterval(pollTimer);
+      pollTimer = setInterval(syncEvents, 2500);
+      setInterval(() => {
+        sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
+      }, 15000);
     }
 
     function joinRoomFromInput() {
       const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase();
       if (!val) return;
       state.roomCode = val;
+      state.lastEventTs = 0;
       partnerOnline = false;
       saveState();
-      document.getElementById('my-room-code').textContent = state.roomCode;
-      subscribeToRoom(state.roomCode);
+      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
+      syncEvents();
     }
 
     function updateConnUI(status, text) {
@@ -491,25 +461,14 @@
       } else if (status === 'ready') {
         dot.className = 'w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]';
       } else {
-        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+        dot.className = 'w-2 h-2 rounded-full bg-red-400';
       }
       label.textContent = text;
       if (statusBox) statusBox.textContent = 'Estado: ' + text;
     }
 
-    function sendBrowserNotification(mission) {
-      if ('Notification' in window && Notification.permission === 'granted') {
-        new Notification(`🎮 ${mission.title}`, {
-          body: `+♥ ${mission.fromName} apreciará esto: ${mission.desc}`
-        });
-      }
-    }
-
     function handleCreateMission(e) {
       e.preventDefault();
-      if ('Notification' in window && Notification.permission === 'default') {
-        Notification.requestPermission();
-      }
       const title = document.getElementById('mission-title').value.trim().toUpperCase();
       const desc = document.getElementById('mission-desc').value.trim();
       const theme = document.querySelector('input[name="theme"]:checked').value;
@@ -528,7 +487,7 @@
 
       state.missions.unshift(mission);
       saveState();
-      publishMessage({ type: 'NEW_MISSION', mission });
+      sendEvent({ type: 'NEW_MISSION', name: state.myName, mission });
 
       document.getElementById('mission-title').value = '';
       document.getElementById('mission-desc').value = '';
@@ -543,7 +502,7 @@
       state.lovePoints += 150;
       saveState();
       triggerMissionPassed();
-      publishMessage({ type: 'COMPLETE_MISSION', missionId: id });
+      sendEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: id });
     }
 
     function deleteMission(id) {
@@ -711,19 +670,19 @@
       const name = document.getElementById('profile-name').value.trim();
       if (name) state.myName = name;
       saveState();
-      publishMessage({ type: 'HELLO', name: state.myName, avatar: state.myAvatar });
+      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
       closeModal('profile-modal');
     }
 
     function copyInviteLink() {
       const url = new URL(window.location.origin + window.location.pathname);
       url.searchParams.set('room', state.roomCode);
-      const shareText = `🎮 Únete a mi sala en Vice Quest para enviarnos misiones estilo GTA VI:\nSala: ${state.roomCode}\nLink: ${url.toString()}`;
+      const shareText = `🎮 Únete a mi sala en Vice Quest:\nSala: ${state.roomCode}\nLink: ${url.toString()}`;
       if (navigator.share) {
         navigator.share({ title: 'Vice Quest', text: shareText, url: url.toString() }).catch(() => {});
       } else {
         navigator.clipboard.writeText(shareText);
-        alert('¡Link y código de sala copiados!');
+        alert('¡Link y código copiados!');
       }
     }
 
@@ -731,22 +690,8 @@
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
 
-    window.addEventListener('beforeinstallprompt', (e) => {
-      e.preventDefault();
-      deferredPrompt = e;
-      document.getElementById('install-banner').classList.remove('hidden');
-    });
-
-    document.getElementById('btn-install-pwa').addEventListener('click', async () => {
-      if (!deferredPrompt) return;
-      deferredPrompt.prompt();
-      await deferredPrompt.userChoice;
-      deferredPrompt = null;
-      document.getElementById('install-banner').classList.add('hidden');
-    });
-
     render();
-    initRealtime();
+    startSyncLoop();
   </script>
 </body>
 </html>
