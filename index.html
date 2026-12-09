@@ -1,0 +1,753 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <meta name="theme-color" content="#0b132b" />
+  <meta name="apple-mobile-web-app-capable" content="yes" />
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+  <title>VICE QUEST // Misiones de Pareja</title>
+  <link rel="manifest" href="manifest.json" />
+  <link rel="icon" type="image/svg+xml" href="icon.svg" />
+  <link rel="apple-touch-icon" href="icon.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <style>
+    body {
+      background-color: #070b19;
+      color: #f8fafc;
+      font-family: 'Inter', sans-serif;
+      overscroll-behavior-y: contain;
+      -webkit-tap-highlight-color: transparent;
+    }
+    .font-hud {
+      font-family: 'Oswald', sans-serif;
+      letter-spacing: 0.03em;
+    }
+    .gta-card-pink {
+      background: linear-gradient(135deg, rgba(16, 26, 56, 0.94) 0%, rgba(11, 18, 40, 0.97) 100%);
+      border-top: 3px solid #ff2e93;
+      box-shadow: 0 10px 30px -5px rgba(255, 46, 147, 0.25), 0 4px 12px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(12px);
+    }
+    .gta-card-cyan {
+      background: linear-gradient(135deg, rgba(16, 26, 56, 0.94) 0%, rgba(11, 18, 40, 0.97) 100%);
+      border-top: 3px solid #00d2ff;
+      box-shadow: 0 10px 30px -5px rgba(0, 210, 255, 0.25), 0 4px 12px rgba(0, 0, 0, 0.6);
+      backdrop-filter: blur(12px);
+    }
+    .vice-bg {
+      background-image: 
+        radial-gradient(circle at 15% 10%, rgba(255, 46, 147, 0.16) 0%, transparent 45%),
+        radial-gradient(circle at 85% 90%, rgba(0, 210, 255, 0.14) 0%, transparent 45%);
+    }
+    @keyframes slideHud {
+      0% { transform: translateY(-120%) scale(0.95); opacity: 0; }
+      100% { transform: translateY(0) scale(1); opacity: 1; }
+    }
+    .animate-hud {
+      animation: slideHud 0.45s cubic-bezier(0.16, 1, 0.3, 1) forwards;
+    }
+    @keyframes missionPassed {
+      0% { transform: scale(0.7); opacity: 0; }
+      60% { transform: scale(1.06); opacity: 1; }
+      100% { transform: scale(1); opacity: 1; }
+    }
+    .animate-passed {
+      animation: missionPassed 0.5s cubic-bezier(0.34, 1.56, 0.64, 1) forwards;
+    }
+  </style>
+</head>
+<body class="vice-bg min-h-screen flex flex-col select-none">
+
+  <!-- TOAST HUD NOTIFICACIÓN ESTILO GTA VI -->
+  <div id="hud-toast" class="fixed top-4 left-1/2 -translate-x-1/2 z-50 w-[92%] max-w-md hidden">
+    <div id="hud-toast-card" class="gta-card-pink rounded-md p-3.5 flex items-start gap-3 animate-hud">
+      <div id="hud-toast-avatar" class="w-12 h-12 rounded-sm bg-pink-500 flex items-center justify-center text-2xl font-bold shrink-0 overflow-hidden border border-white/20">
+        👩🏻
+      </div>
+      <div class="flex-1 min-w-0">
+        <div id="hud-toast-title" class="font-hud text-xl font-bold uppercase text-white leading-tight truncate">
+          NUEVA MISIÓN
+        </div>
+        <div id="hud-toast-sub" class="text-xs font-semibold text-pink-400 flex items-center gap-1 mt-0.5">
+          <span>+♥</span> <span id="hud-toast-appreciate">Tu pareja apreciará esto</span>
+        </div>
+        <p id="hud-toast-desc" class="text-sm text-slate-200 mt-1 leading-snug line-clamp-2"></p>
+      </div>
+    </div>
+  </div>
+
+  <!-- OVERLAY MISIÓN SUPERADA -->
+  <div id="passed-overlay" class="fixed inset-0 z-50 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-6">
+    <div class="text-center animate-passed">
+      <div class="text-pink-500 font-hud text-sm tracking-[0.25em] uppercase mb-1">RECOMPENSA OBTENIDA</div>
+      <h2 class="font-hud text-5xl sm:text-6xl font-bold uppercase text-transparent bg-clip-text bg-gradient-to-r from-pink-400 via-white to-cyan-300 drop-shadow-[0_4px_20px_rgba(255,46,147,0.6)]">
+        ¡MISIÓN SUPERADA!
+      </h2>
+      <div class="mt-3 inline-flex items-center gap-2 bg-pink-500/20 border border-pink-500/40 px-4 py-1.5 rounded-full text-pink-300 font-semibold text-sm">
+        <span>+♥ +150 Aprecio</span>
+      </div>
+    </div>
+  </div>
+
+  <!-- HEADER PRINCIPAL -->
+  <header class="sticky top-0 z-30 bg-[#070b19]/90 backdrop-blur-md border-b border-white/10 px-4 py-3">
+    <div class="max-w-md mx-auto flex items-center justify-between">
+      <div class="flex items-center gap-2.5">
+        <div class="w-8 h-8 rounded bg-gradient-to-tr from-pink-500 to-cyan-400 flex items-center justify-center font-hud font-bold text-slate-950 text-lg shadow-lg shadow-pink-500/20">
+          VI
+        </div>
+        <div>
+          <h1 class="font-hud text-lg font-bold tracking-wider uppercase leading-none text-white">VICE QUEST</h1>
+          <div class="flex items-center gap-1.5 mt-0.5">
+            <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
+            <span id="conn-text" class="text-[11px] text-slate-400 font-medium">Sin vincular</span>
+          </div>
+        </div>
+      </div>
+
+      <div class="flex items-center gap-2">
+        <div class="bg-white/5 border border-white/10 px-2.5 py-1 rounded-full flex items-center gap-1 text-xs font-semibold text-pink-400">
+          <span>♥</span>
+          <span id="love-points">0</span>
+        </div>
+        <button onclick="openModal('pair-modal')" class="bg-pink-600/20 hover:bg-pink-600/30 border border-pink-500/40 text-pink-300 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
+          <span>🔗</span> Pareja
+        </button>
+        <button onclick="openModal('profile-modal')" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 p-1.5 rounded-lg text-xs transition" title="Perfil">
+          ⚙️
+        </button>
+      </div>
+    </div>
+  </header>
+
+  <!-- BANNER INSTALAR APP (PWA) -->
+  <div id="install-banner" class="hidden max-w-md mx-auto w-full px-4 pt-3">
+    <div class="bg-gradient-to-r from-pink-600/25 to-cyan-600/25 border border-pink-500/30 rounded-xl p-3 flex items-center justify-between gap-3">
+      <div class="text-xs">
+        <div class="font-bold text-white">📲 Instalar en tu teléfono</div>
+        <div class="text-slate-300 mt-0.5">Úsala como app nativa en pantalla completa.</div>
+      </div>
+      <button id="btn-install-pwa" class="bg-pink-500 hover:bg-pink-400 text-white font-bold text-xs px-3 py-2 rounded-lg shrink-0 shadow">
+        Instalar
+      </button>
+    </div>
+  </div>
+
+  <!-- CONTENIDO PRINCIPAL -->
+  <main class="flex-1 max-w-md mx-auto w-full px-4 pt-4 pb-24">
+    <!-- TABS DE NAVEGACIÓN -->
+    <div class="grid grid-cols-3 gap-1.5 bg-white/5 p-1 rounded-xl border border-white/10 mb-5">
+      <button onclick="switchTab('inbox')" id="tab-inbox" class="py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition bg-pink-600 text-white shadow">
+        Mis Misiones <span id="badge-inbox" class="ml-1 bg-black/30 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+      </button>
+      <button onclick="switchTab('sent')" id="tab-sent" class="py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition text-slate-400 hover:text-white">
+        Enviadas <span id="badge-sent" class="ml-1 bg-white/10 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
+      </button>
+      <button onclick="switchTab('done')" id="tab-done" class="py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition text-slate-400 hover:text-white">
+        Historial
+      </button>
+    </div>
+
+    <!-- LISTA DE MISIONES -->
+    <div id="missions-container" class="space-y-4"></div>
+  </main>
+
+  <!-- BOTÓN FLOTANTE NUEVA MISIÓN -->
+  <div class="fixed bottom-5 left-1/2 -translate-x-1/2 z-30 w-full max-w-md px-4">
+    <button onclick="openModal('new-mission-modal')" class="w-full py-3.5 rounded-xl bg-gradient-to-r from-pink-600 via-pink-500 to-cyan-500 text-white font-hud text-xl uppercase tracking-wider font-bold shadow-[0_8px_25px_rgba(255,46,147,0.45)] active:scale-[0.98] transition flex items-center justify-center gap-2">
+      <span>+</span> ENVIAR MISIÓN SECUNDARIA
+    </button>
+  </div>
+
+  <!-- MODAL: CREAR NUEVA MISIÓN -->
+  <div id="new-mission-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-end sm:items-center justify-center p-0 sm:p-4">
+    <div class="bg-[#0d152e] border-t-2 sm:border border-pink-500/50 w-full max-w-md rounded-t-2xl sm:rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-hud text-2xl font-bold uppercase text-white">NUEVA MISIÓN PARA <span id="modal-partner-name" class="text-pink-400">TU PAREJA</span></h3>
+        <button onclick="closeModal('new-mission-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
+      </div>
+
+      <!-- PLANTILLAS RÁPIDAS -->
+      <div class="mb-3">
+        <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ideas rápidas estilo GTA VI</label>
+        <div class="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+          <button type="button" onclick="fillPreset('FLOWERS FOR A LADY', 'Traer flores o un detalle sorpresa hoy.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">💐 Flores</button>
+          <button type="button" onclick="fillPreset('LATE NIGHT CRAVINGS', 'Conseguir algo rico para comer juntos esta noche.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">🍔 Antojo</button>
+          <button type="button" onclick="fillPreset('CO-OP SESSION', 'Noche de serie, peli o videojuegos sin distracciones.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">🎮 Noche juntos</button>
+          <button type="button" onclick="fillPreset('BACKRUB REQUIRED', '15 minutos de masajes después de un día largo.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">💆 Masajes</button>
+        </div>
+      </div>
+
+      <form onsubmit="handleCreateMission(event)" class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Título de la Misión (Ej: BUY FLOWERS)</label>
+          <input id="mission-title" type="text" required maxlength="36" placeholder="TRAER ALGO DULCE" class="w-full bg-black/40 border border-white/15 focus:border-pink-500 rounded-lg px-3.5 py-2.5 text-white font-hud uppercase text-lg outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Objetivo / Descripción</label>
+          <textarea id="mission-desc" rows="3" required maxlength="160" placeholder="Ej: Pasa a buscar unos chocolates antes de venir a casa." class="w-full bg-black/40 border border-white/15 focus:border-pink-500 rounded-lg px-3.5 py-2 text-sm text-white outline-none"></textarea>
+        </div>
+        <div>
+          <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Estilo de Tarjeta</label>
+          <div class="grid grid-cols-2 gap-2">
+            <label class="cursor-pointer">
+              <input type="radio" name="theme" value="pink" checked class="peer hidden" />
+              <div class="peer-checked:border-pink-500 peer-checked:bg-pink-500/20 border border-white/10 rounded-lg p-2.5 text-center text-xs font-bold text-pink-300">
+                💖 Vice Pink (Lucía)
+              </div>
+            </label>
+            <label class="cursor-pointer">
+              <input type="radio" name="theme" value="cyan" class="peer hidden" />
+              <div class="peer-checked:border-cyan-400 peer-checked:bg-cyan-500/20 border border-white/10 rounded-lg p-2.5 text-center text-xs font-bold text-cyan-300">
+                💎 Ocean Cyan (Jason)
+              </div>
+            </label>
+          </div>
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-hud text-lg uppercase font-bold tracking-wider transition mt-2">
+          ENVIAR MISIÓN AHORA
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- MODAL: CONECTAR TELÉFONOS (P2P EN TIEMPO REAL) -->
+  <div id="pair-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#0d152e] border border-cyan-500/40 w-full max-w-md rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-3">
+        <h3 class="font-hud text-2xl font-bold uppercase text-white">CONECTAR TELÉFONOS</h3>
+        <button onclick="closeModal('pair-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
+      </div>
+      <p class="text-xs text-slate-300 leading-relaxed mb-4">
+        Conecta ambos teléfonos en tiempo real sin necesidad de crear cuentas. Comparte tu código o pega el de tu pareja.
+      </p>
+
+      <!-- MI CÓDIGO -->
+      <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tu Código de Sala</div>
+        <div class="flex items-center justify-between mt-1">
+          <span id="my-peer-code" class="font-hud text-2xl font-bold tracking-widest text-cyan-400">CARGANDO...</span>
+          <div class="flex gap-1.5">
+            <button onclick="copyInviteLink()" class="bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">
+              Compartir Link
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <!-- CONECTAR AL CÓDIGO DE PAREJA -->
+      <div class="space-y-2">
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">O ingresa el código de tu pareja</label>
+        <div class="flex gap-2">
+          <input id="partner-code-input" type="text" placeholder="EJ: VQ-8492" class="flex-1 bg-black/40 border border-white/15 focus:border-cyan-400 rounded-lg px-3 py-2 text-white font-hud uppercase tracking-wider outline-none" />
+          <button onclick="connectToPartner()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs px-4 py-2 rounded-lg uppercase">
+            Conectar
+          </button>
+        </div>
+      </div>
+
+      <div id="pair-status-box" class="mt-4 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">
+        Estado: Esperando conexión...
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL: PERFIL -->
+  <div id="profile-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
+    <div class="bg-[#0d152e] border border-white/15 w-full max-w-md rounded-2xl p-5 shadow-2xl">
+      <div class="flex items-center justify-between mb-4">
+        <h3 class="font-hud text-2xl font-bold uppercase text-white">PERFIL DE JUGADOR</h3>
+        <button onclick="closeModal('profile-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
+      </div>
+      <div class="space-y-3.5">
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Tu Nombre (aparecerá en "+♥ [Nombre] apreciará esto")</label>
+          <input id="profile-name" type="text" maxlength="20" class="w-full bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-white text-sm outline-none" />
+        </div>
+        <div>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Tu Avatar (Emoji o Foto)</label>
+          <div class="flex items-center gap-3">
+            <div id="profile-avatar-preview" class="w-12 h-12 rounded bg-pink-500 flex items-center justify-center text-2xl overflow-hidden shrink-0">😎</div>
+            <div class="flex gap-1.5 flex-wrap">
+              <button type="button" onclick="setAvatarEmoji('👩🏻')" class="w-9 h-9 bg-white/10 rounded hover:bg-white/20">👩🏻</button>
+              <button type="button" onclick="setAvatarEmoji('👨🏻')" class="w-9 h-9 bg-white/10 rounded hover:bg-white/20">👨🏻</button>
+              <button type="button" onclick="setAvatarEmoji('💖')" class="w-9 h-9 bg-white/10 rounded hover:bg-white/20">💖</button>
+              <button type="button" onclick="setAvatarEmoji('🌴')" class="w-9 h-9 bg-white/10 rounded hover:bg-white/20">🌴</button>
+              <label class="px-2.5 h-9 bg-cyan-500/20 border border-cyan-400/40 rounded flex items-center text-xs font-bold text-cyan-300 cursor-pointer">
+                📷 Foto
+                <input type="file" accept="image/*" onchange="handleAvatarUpload(event)" class="hidden" />
+              </label>
+            </div>
+          </div>
+        </div>
+        <button onclick="saveProfile()" class="w-full py-2.5 rounded-xl bg-cyan-600 hover:bg-cyan-500 text-white font-bold text-sm uppercase mt-2">
+          Guardar Cambios
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ESTADO LOCAL PERSISTENTE
+    const STORAGE_KEY = 'vice_quest_state_v1';
+    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
+      myId: 'VQ-' + Math.floor(1000 + Math.random() * 9000),
+      myName: 'Yo',
+      myAvatar: '😎',
+      partnerId: '',
+      partnerName: 'Mi Pareja',
+      partnerAvatar: '💖',
+      lovePoints: 0,
+      missions: [
+        {
+          id: 'demo-1',
+          title: 'FLOWERS FOR A LADY',
+          desc: 'Sorprender con un detalle dulce o flores la próxima vez que nos veamos.',
+          fromName: 'Lucía',
+          fromAvatar: '👩🏻',
+          theme: 'pink',
+          direction: 'inbox', // 'inbox' = recibida, 'sent' = enviada
+          status: 'active', // 'active', 'completed'
+          createdAt: Date.now()
+        }
+      ]
+    };
+
+    let currentTab = 'inbox';
+    let peer = null;
+    let conn = null;
+    let deferredPrompt = null;
+
+    function saveState() {
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+      render();
+    }
+
+    // SONIDO SINTETIZADO ESTILO NOTIFICACIÓN HUD
+    function playHudSound(type = 'new') {
+      try {
+        const ctx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = ctx.createOscillator();
+        const gain = ctx.createGain();
+        osc.connect(gain);
+        gain.connect(ctx.destination);
+        if (type === 'new') {
+          osc.type = 'triangle';
+          osc.frequency.setValueAtTime(523.25, ctx.currentTime);
+          osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.09);
+          gain.gain.setValueAtTime(0.15, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.35);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.35);
+        } else {
+          osc.type = 'sine';
+          osc.frequency.setValueAtTime(440, ctx.currentTime);
+          osc.frequency.setValueAtTime(554.37, ctx.currentTime + 0.1);
+          osc.frequency.setValueAtTime(659.25, ctx.currentTime + 0.2);
+          osc.frequency.setValueAtTime(880, ctx.currentTime + 0.32);
+          gain.gain.setValueAtTime(0.18, ctx.currentTime);
+          gain.gain.exponentialRampToValueAtTime(0.001, ctx.currentTime + 0.7);
+          osc.start();
+          osc.stop(ctx.currentTime + 0.7);
+        }
+      } catch (e) {}
+    }
+
+    // TOAST HUD ESTILO GTA VI
+    function showHudToast(mission) {
+      const toast = document.getElementById('hud-toast');
+      const card = document.getElementById('hud-toast-card');
+      const avatar = document.getElementById('hud-toast-avatar');
+      card.className = (mission.theme === 'cyan' ? 'gta-card-cyan' : 'gta-card-pink') + ' rounded-md p-3.5 flex items-start gap-3 animate-hud';
+      avatar.innerHTML = mission.fromAvatar.startsWith('data:')
+        ? `<img src="${mission.fromAvatar}" class="w-full h-full object-cover" />`
+        : mission.fromAvatar;
+      document.getElementById('hud-toast-title').textContent = mission.title;
+      document.getElementById('hud-toast-appreciate').textContent = `${mission.fromName} apreciará esto`;
+      document.getElementById('hud-toast-desc').textContent = mission.desc;
+
+      toast.classList.remove('hidden');
+      playHudSound('new');
+      if (navigator.vibrate) navigator.vibrate([100, 50, 150]);
+
+      clearTimeout(window.toastTimer);
+      window.toastTimer = setTimeout(() => {
+        toast.classList.add('hidden');
+      }, 5000);
+    }
+
+    // INICIALIZAR CONEXIÓN P2P (PeerJS)
+    function initPeer() {
+      document.getElementById('my-peer-code').textContent = state.myId;
+      peer = new Peer(state.myId);
+
+      peer.on('open', (id) => {
+        document.getElementById('my-peer-code').textContent = id;
+        // Revisar si abrió desde un link de invitación ?pair=VQ-XXXX
+        const params = new URLSearchParams(window.location.search);
+        const inviteCode = params.get('pair');
+        if (inviteCode && inviteCode !== state.myId) {
+          state.partnerId = inviteCode;
+          saveState();
+        }
+        if (state.partnerId) {
+          connectToPartner(state.partnerId);
+        }
+      });
+
+      peer.on('connection', (incomingConn) => {
+        setupConnection(incomingConn);
+      });
+
+      peer.on('error', (err) => {
+        console.warn('Peer error:', err);
+        updateConnUI(false, 'Reconectando...');
+      });
+    }
+
+    function connectToPartner(codeOverride) {
+      const inputVal = (codeOverride || document.getElementById('partner-code-input').value || '').trim().toUpperCase();
+      if (!inputVal || inputVal === state.myId) return;
+      state.partnerId = inputVal;
+      saveState();
+      updateConnUI(false, 'Conectando...');
+      const outgoing = peer.connect(inputVal, { reliable: true });
+      setupConnection(outgoing);
+    }
+
+    function setupConnection(connection) {
+      conn = connection;
+      conn.on('open', () => {
+        state.partnerId = conn.peer;
+        saveState();
+        updateConnUI(true, `Conectado con ${state.partnerName}`);
+        // Enviar saludo con perfil
+        conn.send({
+          type: 'HELLO',
+          name: state.myName,
+          avatar: state.myAvatar
+        });
+      });
+
+      conn.on('data', (data) => {
+        if (data.type === 'HELLO') {
+          state.partnerName = data.name || 'Tu Pareja';
+          state.partnerAvatar = data.avatar || '💖';
+          updateConnUI(true, `Conectado con ${state.partnerName}`);
+          saveState();
+        } else if (data.type === 'NEW_MISSION') {
+          const incomingMission = {
+            ...data.mission,
+            direction: 'inbox',
+            status: 'active'
+          };
+          // Evitar duplicados
+          if (!state.missions.some(m => m.id === incomingMission.id)) {
+            state.missions.unshift(incomingMission);
+            saveState();
+            showHudToast(incomingMission);
+            sendBrowserNotification(incomingMission);
+          }
+        } else if (data.type === 'COMPLETE_MISSION') {
+          const m = state.missions.find(item => item.id === data.missionId);
+          if (m && m.status !== 'completed') {
+            m.status = 'completed';
+            state.lovePoints += 150;
+            saveState();
+            triggerMissionPassed();
+          }
+        }
+      });
+
+      conn.on('close', () => {
+        updateConnUI(false, 'Desconectado (reintentando)');
+      });
+    }
+
+    function updateConnUI(connected, text) {
+      const dot = document.getElementById('conn-dot');
+      const label = document.getElementById('conn-text');
+      const statusBox = document.getElementById('pair-status-box');
+      dot.className = 'w-2 h-2 rounded-full ' + (connected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400');
+      label.textContent = text;
+      if (statusBox) statusBox.textContent = 'Estado: ' + text;
+    }
+
+    // NOTIFICACIÓN DEL SISTEMA OPERATIVO
+    function sendBrowserNotification(mission) {
+      if ('Notification' in window && Notification.permission === 'granted') {
+        new Notification(`🎮 ${mission.title}`, {
+          body: `+♥ ${mission.fromName} apreciará esto: ${mission.desc}`
+        });
+      }
+    }
+
+    // CREAR Y ENVIAR MISIÓN
+    function handleCreateMission(e) {
+      e.preventDefault();
+      if ('Notification' in window && Notification.permission === 'default') {
+        Notification.requestPermission();
+      }
+      const title = document.getElementById('mission-title').value.trim().toUpperCase();
+      const desc = document.getElementById('mission-desc').value.trim();
+      const theme = document.querySelector('input[name="theme"]:checked').value;
+
+      const mission = {
+        id: 'M-' + Date.now(),
+        title,
+        desc,
+        fromName: state.myName,
+        fromAvatar: state.myAvatar,
+        theme,
+        direction: 'sent',
+        status: 'active',
+        createdAt: Date.now()
+      };
+
+      state.missions.unshift(mission);
+      saveState();
+
+      if (conn && conn.open) {
+        conn.send({ type: 'NEW_MISSION', mission });
+      }
+
+      document.getElementById('mission-title').value = '';
+      document.getElementById('mission-desc').value = '';
+      closeModal('new-mission-modal');
+      switchTab('sent');
+    }
+
+    function completeMission(id) {
+      const m = state.missions.find(item => item.id === id);
+      if (!m) return;
+      m.status = 'completed';
+      state.lovePoints += 150;
+      saveState();
+      triggerMissionPassed();
+
+      if (conn && conn.open) {
+        conn.send({ type: 'COMPLETE_MISSION', missionId: id });
+      }
+    }
+
+    function deleteMission(id) {
+      state.missions = state.missions.filter(m => m.id !== id);
+      saveState();
+    }
+
+    function triggerMissionPassed() {
+      const overlay = document.getElementById('passed-overlay');
+      overlay.classList.remove('hidden');
+      overlay.classList.add('flex');
+      playHudSound('passed');
+      if (navigator.vibrate) navigator.vibrate([120, 60, 120, 60, 250]);
+      setTimeout(() => {
+        overlay.classList.add('hidden');
+        overlay.classList.remove('flex');
+      }, 2400);
+    }
+
+    // RENDERIZAR TARJETAS HUD GTA VI
+    function render() {
+      document.getElementById('love-points').textContent = state.lovePoints;
+      document.getElementById('modal-partner-name').textContent = state.partnerName;
+
+      const inboxActive = state.missions.filter(m => m.direction === 'inbox' && m.status === 'active');
+      const sentActive = state.missions.filter(m => m.direction === 'sent' && m.status === 'active');
+      const completed = state.missions.filter(m => m.status === 'completed');
+
+      document.getElementById('badge-inbox').textContent = inboxActive.length;
+      document.getElementById('badge-sent').textContent = sentActive.length;
+
+      let list = inboxActive;
+      if (currentTab === 'sent') list = sentActive;
+      if (currentTab === 'done') list = completed;
+
+      const container = document.getElementById('missions-container');
+      if (list.length === 0) {
+        container.innerHTML = `
+          <div class="text-center py-12 px-4 bg-white/[0.02] border border-white/10 rounded-xl">
+            <div class="text-3xl mb-2">🌴</div>
+            <div class="font-hud text-lg uppercase text-slate-300">No hay misiones aquí</div>
+            <p class="text-xs text-slate-400 mt-1">Toca el botón de abajo para enviar una misión secundaria.</p>
+          </div>
+        `;
+        return;
+      }
+
+      container.innerHTML = list.map(m => {
+        const isCyan = m.theme === 'cyan';
+        const cardClass = isCyan ? 'gta-card-cyan' : 'gta-card-pink';
+        const heartColor = isCyan ? 'text-cyan-400' : 'text-pink-400';
+        const avatarBg = isCyan ? 'bg-cyan-500' : 'bg-pink-500';
+        const whoLabel = m.direction === 'inbox' ? `${m.fromName} apreciará esto` : `${state.partnerName} apreciará esto`;
+        const avatarSrc = m.direction === 'inbox' ? m.fromAvatar : state.myAvatar;
+        const avatarHtml = avatarSrc && avatarSrc.startsWith('data:')
+          ? `<img src="${avatarSrc}" class="w-full h-full object-cover" />`
+          : (avatarSrc || '💖');
+
+        return `
+          <div class="${cardClass} rounded-md p-4 transition-all">
+            <div class="flex items-start gap-3.5">
+              <div class="w-12 h-12 rounded-sm ${avatarBg} flex items-center justify-center text-2xl shrink-0 overflow-hidden border border-white/25 shadow-inner">
+                ${avatarHtml}
+              </div>
+              <div class="flex-1 min-w-0">
+                <h3 class="font-hud text-2xl font-bold uppercase text-white leading-none tracking-wide">
+                  ${escapeHtml(m.title)}
+                </h3>
+                <div class="text-xs font-semibold ${heartColor} flex items-center gap-1.5 mt-1">
+                  <span class="text-sm">+♥</span>
+                  <span>${escapeHtml(whoLabel)}</span>
+                </div>
+                <p class="text-sm text-slate-100 mt-2 leading-relaxed">
+                  ${escapeHtml(m.desc)}
+                </p>
+              </div>
+            </div>
+
+            <div class="mt-4 pt-3 border-t border-white/10 flex items-center justify-between gap-2">
+              ${m.status === 'active' && m.direction === 'inbox' ? `
+                <button onclick="completeMission('${m.id}')" class="flex-1 py-2 rounded bg-emerald-500/20 hover:bg-emerald-500/30 border border-emerald-400/40 text-emerald-300 font-hud uppercase tracking-wider text-sm font-bold transition">
+                  ✓ MARCAR COMPLETADA
+                </button>
+              ` : m.status === 'active' && m.direction === 'sent' ? `
+                <span class="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold">⏳ En curso por ${escapeHtml(state.partnerName)}</span>
+              ` : `
+                <span class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">★ MISIÓN SUPERADA (+150 ♥)</span>
+              `}
+              <button onclick="deleteMission('${m.id}')" class="px-2.5 py-2 rounded bg-white/5 hover:bg-red-500/20 text-slate-400 hover:text-red-300 text-xs transition" title="Eliminar">
+                🗑️
+              </button>
+            </div>
+          </div>
+        `;
+      }).join('');
+    }
+
+    function escapeHtml(str) {
+      return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
+    }
+
+    // UTILIDADES UI
+    function switchTab(tab) {
+      currentTab = tab;
+      ['inbox', 'sent', 'done'].forEach(t => {
+        const el = document.getElementById('tab-' + t);
+        if (t === tab) {
+          el.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition bg-pink-600 text-white shadow';
+        } else {
+          el.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition text-slate-400 hover:text-white';
+        }
+      });
+      render();
+    }
+
+    function openModal(id) {
+      if (id === 'profile-modal') {
+        document.getElementById('profile-name').value = state.myName;
+        updateAvatarPreview(state.myAvatar);
+      }
+      if (id === 'pair-modal' && state.partnerId) {
+        document.getElementById('partner-code-input').value = state.partnerId;
+      }
+      const el = document.getElementById(id);
+      el.classList.remove('hidden');
+      el.classList.add('flex');
+    }
+
+    function closeModal(id) {
+      const el = document.getElementById(id);
+      el.classList.add('hidden');
+      el.classList.remove('flex');
+    }
+
+    function fillPreset(title, desc) {
+      document.getElementById('mission-title').value = title;
+      document.getElementById('mission-desc').value = desc;
+    }
+
+    function setAvatarEmoji(emoji) {
+      state.myAvatar = emoji;
+      updateAvatarPreview(emoji);
+    }
+
+    function updateAvatarPreview(val) {
+      const prev = document.getElementById('profile-avatar-preview');
+      prev.innerHTML = val.startsWith('data:') ? `<img src="${val}" class="w-full h-full object-cover" />` : val;
+    }
+
+    function handleAvatarUpload(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+      const reader = new FileReader();
+      reader.onload = (ev) => {
+        const img = new Image();
+        img.onload = () => {
+          const canvas = document.createElement('canvas');
+          canvas.width = 96;
+          canvas.height = 96;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(img, 0, 0, 96, 96);
+          state.myAvatar = canvas.toDataURL('image/jpeg', 0.75);
+          updateAvatarPreview(state.myAvatar);
+        };
+        img.src = ev.target.result;
+      };
+      reader.readAsDataURL(file);
+    }
+
+    function saveProfile() {
+      const name = document.getElementById('profile-name').value.trim();
+      if (name) state.myName = name;
+      saveState();
+      if (conn && conn.open) {
+        conn.send({ type: 'HELLO', name: state.myName, avatar: state.myAvatar });
+      }
+      closeModal('profile-modal');
+    }
+
+    function copyInviteLink() {
+      const url = new URL(window.location.href);
+      url.searchParams.set('pair', state.myId);
+      const shareText = `🎮 Únete a mi sala en Vice Quest para enviarnos misiones estilo GTA VI:
+Código: ${state.myId}
+Link: ${url.toString()}`;
+      if (navigator.share) {
+        navigator.share({ title: 'Vice Quest', text: shareText, url: url.toString() }).catch(() => {});
+      } else {
+        navigator.clipboard.writeText(shareText);
+        alert('¡Link y código copiados! Pégalo en el chat de tu pareja.');
+      }
+    }
+
+    // PWA SERVICE WORKER & INSTALACIÓN
+    if ('serviceWorker' in navigator) {
+      navigator.serviceWorker.register('sw.js').catch(() => {});
+    }
+
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      document.getElementById('install-banner').classList.remove('hidden');
+    });
+
+    document.getElementById('btn-install-pwa').addEventListener('click', async () => {
+      if (!deferredPrompt) return;
+      deferredPrompt.prompt();
+      await deferredPrompt.userChoice;
+      deferredPrompt = null;
+      document.getElementById('install-banner').classList.add('hidden');
+    });
+
+    // INICIO
+    render();
+    initPeer();
+  </script>
+</body>
+</html>

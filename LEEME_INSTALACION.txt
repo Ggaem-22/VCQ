@@ -1,0 +1,18 @@
+=========================================================
+VICE QUEST - GUÍA RÁPIDA DE INSTALACIÓN (WEB / PWA / APK)
+=========================================================
+
+1. USAR COMO PÁGINA WEB E INSTALAR EN EL TELÉFONO (SIN COMPILAR):
+   - Sube los archivos (index.html, manifest.json, sw.js, icon.svg) a cualquier hosting gratuito como GitHub Pages, Vercel, Netlify o Cloudflare Pages.
+   - Abre el enlace desde Chrome (Android) o Safari (iPhone).
+   - En Android: Toca el botón "Instalar" dentro de la app (o menú ⋮ -> "Instalar aplicación"). Se instalará en el cajón de apps como una aplicación nativa sin barra de navegador.
+   - En iPhone: Toca el botón Compartir -> "Agregar a inicio".
+
+2. CONECTAR AMBOS TELÉFONOS EN TIEMPO REAL:
+   - Abre la app en los dos teléfonos.
+   - Toca "Pareja" arriba a la derecha.
+   - En un teléfono toca "Compartir Link" y mándalo por WhatsApp al otro, o escribe el código (ej. VQ-4821) y toca "Conectar".
+   - ¡Listo! Cada misión que envíes aparecerá con animación y sonido HUD estilo GTA VI en el teléfono del otro.
+
+3. COMPILAR COMO ARCHIVO .APK REAL (OPCIONAL):
+   - Puedes empaquetar esta misma carpeta web en un APK instalable usando Capacitor (npm init, npm i @capacitor/core @capacitor/cli @capacitor/android, npx cap add android) o subiendo el link de tu web a PWABuilder.com para descargar el .APK firmado con un clic.

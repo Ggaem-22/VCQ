@@ -1,0 +1,8 @@
+{
+  "appId": "com.vicequest.pareja",
+  "appName": "Vice Quest",
+  "webDir": "www",
+  "server": {
+    "androidScheme": "https"
+  }
+}
