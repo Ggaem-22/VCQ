@@ -14,7 +14,7 @@
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&family=Oswald:wght@600;700&display=swap" rel="stylesheet">
   <script src="https://cdn.tailwindcss.com"></script>
-  <script src="https://unpkg.com/peerjs@1.5.4/dist/peerjs.min.js"></script>
+  <script src="https://unpkg.com/mqtt/dist/mqtt.min.js"></script>
   <style>
     body {
       background-color: #070b19;
@@ -105,7 +105,7 @@
           <h1 class="font-hud text-lg font-bold tracking-wider uppercase leading-none text-white">VICE QUEST</h1>
           <div class="flex items-center gap-1.5 mt-0.5">
             <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
-            <span id="conn-text" class="text-[11px] text-slate-400 font-medium">Sin vincular</span>
+            <span id="conn-text" class="text-[11px] text-slate-400 font-medium">Conectando servidor...</span>
           </div>
         </div>
       </div>
@@ -140,7 +140,6 @@
 
   <!-- CONTENIDO PRINCIPAL -->
   <main class="flex-1 max-w-md mx-auto w-full px-4 pt-4 pb-24">
-    <!-- TABS DE NAVEGACIÓN -->
     <div class="grid grid-cols-3 gap-1.5 bg-white/5 p-1 rounded-xl border border-white/10 mb-5">
       <button onclick="switchTab('inbox')" id="tab-inbox" class="py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition bg-pink-600 text-white shadow">
         Mis Misiones <span id="badge-inbox" class="ml-1 bg-black/30 px-1.5 py-0.5 rounded-full text-[10px]">0</span>
@@ -153,7 +152,6 @@
       </button>
     </div>
 
-    <!-- LISTA DE MISIONES -->
     <div id="missions-container" class="space-y-4"></div>
   </main>
 
@@ -172,10 +170,9 @@
         <button onclick="closeModal('new-mission-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
       </div>
 
-      <!-- PLANTILLAS RÁPIDAS -->
       <div class="mb-3">
         <label class="block text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-1.5">Ideas rápidas estilo GTA VI</label>
-        <div class="flex gap-1.5 overflow-x-auto pb-1 no-scrollbar">
+        <div class="flex gap-1.5 overflow-x-auto pb-1">
           <button type="button" onclick="fillPreset('FLOWERS FOR A LADY', 'Traer flores o un detalle sorpresa hoy.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">💐 Flores</button>
           <button type="button" onclick="fillPreset('LATE NIGHT CRAVINGS', 'Conseguir algo rico para comer juntos esta noche.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">🍔 Antojo</button>
           <button type="button" onclick="fillPreset('CO-OP SESSION', 'Noche de serie, peli o videojuegos sin distracciones.')" class="shrink-0 text-xs bg-white/5 hover:bg-pink-500/20 border border-white/10 px-2.5 py-1.5 rounded-lg text-slate-200">🎮 Noche juntos</button>
@@ -185,7 +182,7 @@
 
       <form onsubmit="handleCreateMission(event)" class="space-y-3.5">
         <div>
-          <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Título de la Misión (Ej: BUY FLOWERS)</label>
+          <label class="block text-xs font-semibold uppercase text-slate-300 mb-1">Título de la Misión</label>
           <input id="mission-title" type="text" required maxlength="36" placeholder="TRAER ALGO DULCE" class="w-full bg-black/40 border border-white/15 focus:border-pink-500 rounded-lg px-3.5 py-2.5 text-white font-hud uppercase text-lg outline-none" />
         </div>
         <div>
@@ -216,43 +213,41 @@
     </div>
   </div>
 
-  <!-- MODAL: CONECTAR TELÉFONOS (P2P EN TIEMPO REAL) -->
+  <!-- MODAL: CONECTAR SALA COMPARTIDA (MQTT WSS) -->
   <div id="pair-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-[#0d152e] border border-cyan-500/40 w-full max-w-md rounded-2xl p-5 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-hud text-2xl font-bold uppercase text-white">CONECTAR TELÉFONOS</h3>
+        <h3 class="font-hud text-2xl font-bold uppercase text-white">SALA DE PAREJA</h3>
         <button onclick="closeModal('pair-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
       </div>
       <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Conecta ambos teléfonos en tiempo real sin necesidad de crear cuentas. Comparte tu código o pega el de tu pareja.
+        Ambos dispositivos deben estar en la <strong>misma Sala</strong>. Comparte el enlace o escribe exactamente el mismo código de sala en ambos.
       </p>
 
-      <!-- MI CÓDIGO -->
+      <!-- SALA ACTUAL -->
       <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
-        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tu Código de Sala</div>
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Sala Activa Actual</div>
         <div class="flex items-center justify-between mt-1">
-          <span id="my-peer-code" class="font-hud text-2xl font-bold tracking-widest text-cyan-400">CARGANDO...</span>
-          <div class="flex gap-1.5">
-            <button onclick="copyInviteLink()" class="bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">
-              Compartir Link
-            </button>
-          </div>
+          <span id="my-room-code" class="font-hud text-2xl font-bold tracking-widest text-cyan-400">VQ-0000</span>
+          <button onclick="copyInviteLink()" class="bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">
+            Compartir Link
+          </button>
         </div>
       </div>
 
-      <!-- CONECTAR AL CÓDIGO DE PAREJA -->
+      <!-- UNIRSE A SALA DE PAREJA -->
       <div class="space-y-2">
-        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">O ingresa el código de tu pareja</label>
+        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Unirse al código de sala de tu pareja</label>
         <div class="flex gap-2">
-          <input id="partner-code-input" type="text" placeholder="EJ: VQ-8492" class="flex-1 bg-black/40 border border-white/15 focus:border-cyan-400 rounded-lg px-3 py-2 text-white font-hud uppercase tracking-wider outline-none" />
-          <button onclick="connectToPartner()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs px-4 py-2 rounded-lg uppercase">
-            Conectar
+          <input id="room-code-input" type="text" placeholder="EJ: VQ-8492" class="flex-1 bg-black/40 border border-white/15 focus:border-cyan-400 rounded-lg px-3 py-2 text-white font-hud uppercase tracking-wider outline-none" />
+          <button onclick="joinRoomFromInput()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs px-4 py-2 rounded-lg uppercase">
+            Unirse
           </button>
         </div>
       </div>
 
       <div id="pair-status-box" class="mt-4 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">
-        Estado: Esperando conexión...
+        Estado: Conectando...
       </div>
     </div>
   </div>
@@ -266,7 +261,7 @@
       </div>
       <div class="space-y-3.5">
         <div>
-          <label class="block text-xs font-semibold text-slate-300 mb-1">Tu Nombre (aparecerá en "+♥ [Nombre] apreciará esto")</label>
+          <label class="block text-xs font-semibold text-slate-300 mb-1">Tu Nombre</label>
           <input id="profile-name" type="text" maxlength="20" class="w-full bg-black/40 border border-white/15 rounded-lg px-3 py-2 text-white text-sm outline-none" />
         </div>
         <div>
@@ -293,34 +288,31 @@
   </div>
 
   <script>
-    // ESTADO LOCAL PERSISTENTE
-    const STORAGE_KEY = 'vice_quest_state_v1';
+    const STORAGE_KEY = 'vice_quest_mqtt_v2';
+    const DEVICE_ID = 'dev-' + Math.random().toString(36).substring(2, 10);
+
     let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      myId: 'VQ-' + Math.floor(1000 + Math.random() * 9000),
+      roomCode: 'VQ-' + Math.floor(1000 + Math.random() * 9000),
       myName: 'Yo',
       myAvatar: '😎',
-      partnerId: '',
       partnerName: 'Mi Pareja',
       partnerAvatar: '💖',
       lovePoints: 0,
-      missions: [
-        {
-          id: 'demo-1',
-          title: 'FLOWERS FOR A LADY',
-          desc: 'Sorprender con un detalle dulce o flores la próxima vez que nos veamos.',
-          fromName: 'Lucía',
-          fromAvatar: '👩🏻',
-          theme: 'pink',
-          direction: 'inbox', // 'inbox' = recibida, 'sent' = enviada
-          status: 'active', // 'active', 'completed'
-          createdAt: Date.now()
-        }
-      ]
+      missions: []
     };
 
+    // Si abrió un enlace ?room=VQ-XXXX, adoptar esa sala automáticamente
+    const urlParams = new URLSearchParams(window.location.search);
+    const urlRoom = urlParams.get('room') || urlParams.get('pair');
+    if (urlRoom && urlRoom.trim()) {
+      state.roomCode = urlRoom.trim().toUpperCase();
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    }
+
     let currentTab = 'inbox';
-    let peer = null;
-    let conn = null;
+    let client = null;
+    let subscribedTopic = '';
+    let partnerOnline = false;
     let deferredPrompt = null;
 
     function saveState() {
@@ -328,7 +320,7 @@
       render();
     }
 
-    // SONIDO SINTETIZADO ESTILO NOTIFICACIÓN HUD
+    // SONIDO HUD
     function playHudSound(type = 'new') {
       try {
         const ctx = new (window.AudioContext || window.webkitAudioContext)();
@@ -358,15 +350,14 @@
       } catch (e) {}
     }
 
-    // TOAST HUD ESTILO GTA VI
     function showHudToast(mission) {
       const toast = document.getElementById('hud-toast');
       const card = document.getElementById('hud-toast-card');
       const avatar = document.getElementById('hud-toast-avatar');
       card.className = (mission.theme === 'cyan' ? 'gta-card-cyan' : 'gta-card-pink') + ' rounded-md p-3.5 flex items-start gap-3 animate-hud';
-      avatar.innerHTML = mission.fromAvatar.startsWith('data:')
+      avatar.innerHTML = mission.fromAvatar && mission.fromAvatar.startsWith('data:')
         ? `<img src="${mission.fromAvatar}" class="w-full h-full object-cover" />`
-        : mission.fromAvatar;
+        : (mission.fromAvatar || '💖');
       document.getElementById('hud-toast-title').textContent = mission.title;
       document.getElementById('hud-toast-appreciate').textContent = `${mission.fromName} apreciará esto`;
       document.getElementById('hud-toast-desc').textContent = mission.desc;
@@ -381,104 +372,131 @@
       }, 5000);
     }
 
-    // INICIALIZAR CONEXIÓN P2P (PeerJS)
-    function initPeer() {
-      document.getElementById('my-peer-code').textContent = state.myId;
-      peer = new Peer(state.myId);
+    // CONEXIÓN MQTT SOBRE WEBSOCKETS SEGUROS (WSS) - FUNCIONA ENTRE CUALQUIER RED
+    function initRealtime() {
+      updateConnUI('connecting', `Conectando a ${state.roomCode}...`);
 
-      peer.on('open', (id) => {
-        document.getElementById('my-peer-code').textContent = id;
-        // Revisar si abrió desde un link de invitación ?pair=VQ-XXXX
-        const params = new URLSearchParams(window.location.search);
-        const inviteCode = params.get('pair');
-        if (inviteCode && inviteCode !== state.myId) {
-          state.partnerId = inviteCode;
-          saveState();
-        }
-        if (state.partnerId) {
-          connectToPartner(state.partnerId);
-        }
+      client = mqtt.connect('wss://broker.emqx.io:8084/mqtt', {
+        clientId: 'vq_' + DEVICE_ID + '_' + Math.floor(Math.random() * 1000),
+        clean: true,
+        connectTimeout: 5000,
+        reconnectPeriod: 2000
       });
 
-      peer.on('connection', (incomingConn) => {
-        setupConnection(incomingConn);
+      client.on('connect', () => {
+        subscribeToRoom(state.roomCode);
       });
 
-      peer.on('error', (err) => {
-        console.warn('Peer error:', err);
-        updateConnUI(false, 'Reconectando...');
+      client.on('reconnect', () => {
+        updateConnUI('connecting', 'Reconectando...');
+      });
+
+      client.on('message', (topic, message) => {
+        try {
+          const data = JSON.parse(message.toString());
+          // Ignorar mensajes enviados por este mismo dispositivo
+          if (data.senderId === DEVICE_ID) return;
+
+          if (data.type === 'HELLO' || data.type === 'HELLO_ACK') {
+            partnerOnline = true;
+            if (data.name) state.partnerName = data.name;
+            if (data.avatar) state.partnerAvatar = data.avatar;
+            updateConnUI('paired', `En línea con ${state.partnerName} (${state.roomCode})`);
+            saveState();
+
+            if (data.type === 'HELLO') {
+              publishMessage({
+                type: 'HELLO_ACK',
+                name: state.myName,
+                avatar: state.myAvatar
+              });
+            }
+          } else if (data.type === 'NEW_MISSION') {
+            partnerOnline = true;
+            updateConnUI('paired', `En línea con ${state.partnerName} (${state.roomCode})`);
+            const incomingMission = {
+              ...data.mission,
+              direction: 'inbox',
+              status: 'active'
+            };
+            if (!state.missions.some(m => m.id === incomingMission.id)) {
+              state.missions.unshift(incomingMission);
+              saveState();
+              showHudToast(incomingMission);
+              sendBrowserNotification(incomingMission);
+            }
+          } else if (data.type === 'COMPLETE_MISSION') {
+            const m = state.missions.find(item => item.id === data.missionId);
+            if (m && m.status !== 'completed') {
+              m.status = 'completed';
+              state.lovePoints += 150;
+              saveState();
+              triggerMissionPassed();
+            }
+          }
+        } catch (err) {
+          console.error('Error procesando mensaje:', err);
+        }
       });
     }
 
-    function connectToPartner(codeOverride) {
-      const inputVal = (codeOverride || document.getElementById('partner-code-input').value || '').trim().toUpperCase();
-      if (!inputVal || inputVal === state.myId) return;
-      state.partnerId = inputVal;
+    function subscribeToRoom(room) {
+      if (!client || !client.connected) return;
+      if (subscribedTopic) {
+        client.unsubscribe(subscribedTopic);
+      }
+      subscribedTopic = `vicequest/pareja/sala/${room}`;
+      client.subscribe(subscribedTopic, { qos: 1 }, (err) => {
+        if (!err) {
+          updateConnUI('ready', partnerOnline
+            ? `En línea con ${state.partnerName} (${room})`
+            : `Sala ${room} lista (esperando pareja)`
+          );
+          publishMessage({
+            type: 'HELLO',
+            name: state.myName,
+            avatar: state.myAvatar
+          });
+        }
+      });
+    }
+
+    function publishMessage(payload) {
+      if (!client || !client.connected || !subscribedTopic) return;
+      const envelope = JSON.stringify({
+        ...payload,
+        senderId: DEVICE_ID,
+        ts: Date.now()
+      });
+      client.publish(subscribedTopic, envelope, { qos: 1 });
+    }
+
+    function joinRoomFromInput() {
+      const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase();
+      if (!val) return;
+      state.roomCode = val;
+      partnerOnline = false;
       saveState();
-      updateConnUI(false, 'Conectando...');
-      const outgoing = peer.connect(inputVal, { reliable: true });
-      setupConnection(outgoing);
+      document.getElementById('my-room-code').textContent = state.roomCode;
+      subscribeToRoom(state.roomCode);
     }
 
-    function setupConnection(connection) {
-      conn = connection;
-      conn.on('open', () => {
-        state.partnerId = conn.peer;
-        saveState();
-        updateConnUI(true, `Conectado con ${state.partnerName}`);
-        // Enviar saludo con perfil
-        conn.send({
-          type: 'HELLO',
-          name: state.myName,
-          avatar: state.myAvatar
-        });
-      });
-
-      conn.on('data', (data) => {
-        if (data.type === 'HELLO') {
-          state.partnerName = data.name || 'Tu Pareja';
-          state.partnerAvatar = data.avatar || '💖';
-          updateConnUI(true, `Conectado con ${state.partnerName}`);
-          saveState();
-        } else if (data.type === 'NEW_MISSION') {
-          const incomingMission = {
-            ...data.mission,
-            direction: 'inbox',
-            status: 'active'
-          };
-          // Evitar duplicados
-          if (!state.missions.some(m => m.id === incomingMission.id)) {
-            state.missions.unshift(incomingMission);
-            saveState();
-            showHudToast(incomingMission);
-            sendBrowserNotification(incomingMission);
-          }
-        } else if (data.type === 'COMPLETE_MISSION') {
-          const m = state.missions.find(item => item.id === data.missionId);
-          if (m && m.status !== 'completed') {
-            m.status = 'completed';
-            state.lovePoints += 150;
-            saveState();
-            triggerMissionPassed();
-          }
-        }
-      });
-
-      conn.on('close', () => {
-        updateConnUI(false, 'Desconectado (reintentando)');
-      });
-    }
-
-    function updateConnUI(connected, text) {
+    function updateConnUI(status, text) {
       const dot = document.getElementById('conn-dot');
       const label = document.getElementById('conn-text');
       const statusBox = document.getElementById('pair-status-box');
-      dot.className = 'w-2 h-2 rounded-full ' + (connected ? 'bg-emerald-400 shadow-[0_0_8px_#34d399]' : 'bg-amber-400');
+
+      if (status === 'paired') {
+        dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
+      } else if (status === 'ready') {
+        dot.className = 'w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]';
+      } else {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400 animate-pulse';
+      }
       label.textContent = text;
       if (statusBox) statusBox.textContent = 'Estado: ' + text;
     }
 
-    // NOTIFICACIÓN DEL SISTEMA OPERATIVO
     function sendBrowserNotification(mission) {
       if ('Notification' in window && Notification.permission === 'granted') {
         new Notification(`🎮 ${mission.title}`, {
@@ -487,7 +505,6 @@
       }
     }
 
-    // CREAR Y ENVIAR MISIÓN
     function handleCreateMission(e) {
       e.preventDefault();
       if ('Notification' in window && Notification.permission === 'default') {
@@ -498,7 +515,7 @@
       const theme = document.querySelector('input[name="theme"]:checked').value;
 
       const mission = {
-        id: 'M-' + Date.now(),
+        id: 'M-' + Date.now() + '-' + Math.floor(Math.random() * 999),
         title,
         desc,
         fromName: state.myName,
@@ -511,10 +528,7 @@
 
       state.missions.unshift(mission);
       saveState();
-
-      if (conn && conn.open) {
-        conn.send({ type: 'NEW_MISSION', mission });
-      }
+      publishMessage({ type: 'NEW_MISSION', mission });
 
       document.getElementById('mission-title').value = '';
       document.getElementById('mission-desc').value = '';
@@ -529,10 +543,7 @@
       state.lovePoints += 150;
       saveState();
       triggerMissionPassed();
-
-      if (conn && conn.open) {
-        conn.send({ type: 'COMPLETE_MISSION', missionId: id });
-      }
+      publishMessage({ type: 'COMPLETE_MISSION', missionId: id });
     }
 
     function deleteMission(id) {
@@ -552,10 +563,10 @@
       }, 2400);
     }
 
-    // RENDERIZAR TARJETAS HUD GTA VI
     function render() {
       document.getElementById('love-points').textContent = state.lovePoints;
       document.getElementById('modal-partner-name').textContent = state.partnerName;
+      document.getElementById('my-room-code').textContent = state.roomCode;
 
       const inboxActive = state.missions.filter(m => m.direction === 'inbox' && m.status === 'active');
       const sentActive = state.missions.filter(m => m.direction === 'sent' && m.status === 'active');
@@ -634,16 +645,13 @@
       return String(str || '').replace(/[&<>"']/g, s => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[s]));
     }
 
-    // UTILIDADES UI
     function switchTab(tab) {
       currentTab = tab;
       ['inbox', 'sent', 'done'].forEach(t => {
         const el = document.getElementById('tab-' + t);
-        if (t === tab) {
-          el.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition bg-pink-600 text-white shadow';
-        } else {
-          el.className = 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition text-slate-400 hover:text-white';
-        }
+        el.className = t === tab
+          ? 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition bg-pink-600 text-white shadow'
+          : 'py-2 rounded-lg text-xs font-bold uppercase tracking-wide transition text-slate-400 hover:text-white';
       });
       render();
     }
@@ -652,9 +660,6 @@
       if (id === 'profile-modal') {
         document.getElementById('profile-name').value = state.myName;
         updateAvatarPreview(state.myAvatar);
-      }
-      if (id === 'pair-modal' && state.partnerId) {
-        document.getElementById('partner-code-input').value = state.partnerId;
       }
       const el = document.getElementById(id);
       el.classList.remove('hidden');
@@ -706,27 +711,22 @@
       const name = document.getElementById('profile-name').value.trim();
       if (name) state.myName = name;
       saveState();
-      if (conn && conn.open) {
-        conn.send({ type: 'HELLO', name: state.myName, avatar: state.myAvatar });
-      }
+      publishMessage({ type: 'HELLO', name: state.myName, avatar: state.myAvatar });
       closeModal('profile-modal');
     }
 
     function copyInviteLink() {
-      const url = new URL(window.location.href);
-      url.searchParams.set('pair', state.myId);
-      const shareText = `🎮 Únete a mi sala en Vice Quest para enviarnos misiones estilo GTA VI:
-Código: ${state.myId}
-Link: ${url.toString()}`;
+      const url = new URL(window.location.origin + window.location.pathname);
+      url.searchParams.set('room', state.roomCode);
+      const shareText = `🎮 Únete a mi sala en Vice Quest para enviarnos misiones estilo GTA VI:\nSala: ${state.roomCode}\nLink: ${url.toString()}`;
       if (navigator.share) {
         navigator.share({ title: 'Vice Quest', text: shareText, url: url.toString() }).catch(() => {});
       } else {
         navigator.clipboard.writeText(shareText);
-        alert('¡Link y código copiados! Pégalo en el chat de tu pareja.');
+        alert('¡Link y código de sala copiados!');
       }
     }
 
-    // PWA SERVICE WORKER & INSTALACIÓN
     if ('serviceWorker' in navigator) {
       navigator.serviceWorker.register('sw.js').catch(() => {});
     }
@@ -745,9 +745,8 @@ Link: ${url.toString()}`;
       document.getElementById('install-banner').classList.add('hidden');
     });
 
-    // INICIO
     render();
-    initPeer();
+    initRealtime();
   </script>
 </body>
 </html>
