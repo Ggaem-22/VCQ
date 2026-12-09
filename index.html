@@ -1,4 +1,3 @@
-<!-- index.html (REEMPLAZA TU ARCHIVO ACTUAL CON ESTE) -->
 <!DOCTYPE html>
 <html lang="es">
 <head>
@@ -209,6 +208,8 @@
         </div>
       </div>
 
+      <button onclick="newSecureRoom()" class="w-full mb-4 text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 rounded-lg py-2">🔒 Crear sala privada nueva (código largo)</button>
+
       <div class="space-y-2">
         <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Cambiar a la sala de tu pareja</label>
         <div class="flex gap-2">
@@ -265,27 +266,22 @@
     const DEVICE_ID = localStorage.getItem('vq_device_id') || ('dev-' + Math.random().toString(36).substring(2, 10));
     localStorage.setItem('vq_device_id', DEVICE_ID);
 
-    let state = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {
-      roomCode: 'VQ-' + Math.floor(1000 + Math.random() * 9000),
-      myName: 'Yo',
-      myAvatar: '😎',
-      partnerName: 'Mi Pareja',
-      partnerAvatar: '💖',
-      lovePoints: 0,
-      lastEventTs: 0,
-      missions: []
-    };
+    let saved = {};
+    try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (e) {}
+    let state = Object.assign({
+      roomCode: genRoomCode(), myName: 'Yo', myAvatar: '😎', partnerName: 'Mi Pareja', partnerAvatar: '💖',
+      lovePoints: 0, lastId: '', seenIds: [], knownMissions: [], outbox: [], partnerSeenAt: 0, lastHello: 0, missions: []
+    }, saved);
 
-    const urlParams = new URLSearchParams(window.location.search);
-    const urlRoom = urlParams.get('room') || urlParams.get('pair');
-    if (urlRoom && urlRoom.trim()) {
-      state.roomCode = urlRoom.trim().toUpperCase();
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
+    const urlRoom = new URLSearchParams(window.location.search).get('room') || new URLSearchParams(window.location.search).get('pair');
+    if (urlRoom) {
+      const c = urlRoom.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (c.length >= 4 && c !== state.roomCode) { state.roomCode = c; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; }
+      try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
     }
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 
     let currentTab = 'inbox';
-    let partnerOnline = false;
-    let pollTimer = null;
 
     function saveState() {
       localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
@@ -341,114 +337,209 @@
       window.toastTimer = setTimeout(() => toast.classList.add('hidden'), 5000);
     }
 
-    // CANAL HTTPS PUERTO 443 (NTFY JSON STREAM/POLL) - CERO BLOQUEOS DE RED
-    function getTopicUrl(poll = false) {
-      const cleanRoom = state.roomCode.replace(/[^A-Z0-9-]/g, '');
-      const topic = `vicequest_gtavi_room_${cleanRoom}`;
-      return poll
-        ? `https://ntfy.sh/${topic}/json?poll=1&since=30m`
-        : `https://ntfy.sh/${topic}`;
+    // ===== TRANSPORTE NTFY: stream en vivo (SSE) + cola de envío con reintentos =====
+    const NTFY = 'https://ntfy.sh';
+    const ID_RE = /^M-\d{10,}-\d{1,4}$/;
+    let es = null, esFails = 0, reconnectT = null, pollT = null, sseRetryT = null, lastActivity = 0;
+    let flushing = false, flushT = null, toastQueue = [], toastT = null, saveT = null;
+    let netKind = 'wait', netText = 'Conectando...';
+
+    function genRoomCode() {
+      const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+      return 'VQ-' + Array.from(crypto.getRandomValues(new Uint8Array(10)), x => a[x % 32]).join('');
+    }
+    function topicName() { return 'vicequest_gtavi_room_' + state.roomCode.replace(/[^A-Z0-9-]/g, ''); }
+    function sinceParam() { return encodeURIComponent(state.lastId || 'all'); }
+    function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
+    function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(saveState, 60); }
+
+    function timeAgo(ts) {
+      const s = Math.max(0, (Date.now() - ts) / 1000);
+      if (s < 60) return 'ahora';
+      if (s < 3600) return 'hace ' + Math.floor(s / 60) + ' min';
+      if (s < 86400) return 'hace ' + Math.floor(s / 3600) + ' h';
+      return 'hace ' + Math.floor(s / 86400) + ' d';
     }
 
-    async function sendEvent(payload) {
-      try {
-        // Evitar enviar fotos base64 muy pesadas por el canal de eventos
-        const safeAvatar = (payload.avatar && payload.avatar.length > 500) ? '💖' : payload.avatar;
-        if (payload.mission && payload.mission.fromAvatar && payload.mission.fromAvatar.length > 500) {
-          payload.mission = { ...payload.mission, fromAvatar: '💖' };
-        }
-        const body = JSON.stringify({
-          ...payload,
-          avatar: safeAvatar,
-          senderId: DEVICE_ID,
-          ts: Date.now()
-        });
-        await fetch(getTopicUrl(false), {
-          method: 'POST',
-          body
-        });
-      } catch (e) {
-        console.warn('Error enviando evento:', e);
+    function setNet(kind, text) { netKind = kind; netText = text || ''; refreshNet(); }
+    function refreshNet() {
+      const pend = state.outbox.length ? ` · ${state.outbox.length} por enviar` : '';
+      let ui = 'wait', t = netText;
+      if (netKind === 'live' || netKind === 'poll') {
+        ui = state.partnerSeenAt ? 'paired' : 'ready';
+        t = (netKind === 'poll' ? 'En línea (respaldo)' : 'En línea') + (state.partnerSeenAt ? ' · pareja vista ' + timeAgo(state.partnerSeenAt) : ' · esperando pareja');
+      } else if (netKind === 'off') ui = 'error';
+      updateConnUI(ui, t + pend);
+    }
+    function netProblem() { navigator.onLine ? setNet('wait', 'Reconectando...') : setNet('off', 'Sin conexión a internet'); }
+
+    function cleanAvatar(a) {
+      if (typeof a !== 'string') return '💖';
+      if (/^data:image\/jpeg;base64,[A-Za-z0-9+\/=]+$/.test(a) && a.length < 3500) return a;
+      return (a.length > 0 && a.length <= 8 && !/[<>"'&:]/.test(a)) ? a : '💖';
+    }
+
+    // ---- Recepción: idempotente (por ID de ntfy y por ID de misión), sin depender del reloj del teléfono
+    function handleRemote(m) {
+      if (!m.id || state.seenIds.includes(m.id)) return;
+      state.seenIds.push(m.id);
+      if (state.seenIds.length > 400) state.seenIds.shift();
+      state.lastId = m.id;
+      let d;
+      try { d = JSON.parse(m.message); } catch (e) { return; }
+      if (!d || typeof d !== 'object' || d.senderId === DEVICE_ID) return;
+
+      state.partnerSeenAt = Math.max(state.partnerSeenAt || 0, (m.time || 0) * 1000);
+      if (typeof d.name === 'string' && d.name.trim()) state.partnerName = d.name.trim().slice(0, 20);
+
+      if (d.type === 'NEW_MISSION' && d.mission && ID_RE.test(String(d.mission.id))) {
+        const x = d.mission;
+        if (state.missions.some(i => i.id === x.id) || state.knownMissions.includes(x.id)) return;
+        const inc = {
+          id: x.id, title: String(x.title || '').slice(0, 36), desc: String(x.desc || '').slice(0, 160),
+          fromName: String(x.fromName || state.partnerName).slice(0, 20), fromAvatar: cleanAvatar(x.fromAvatar),
+          theme: x.theme === 'cyan' ? 'cyan' : 'pink', direction: 'inbox', status: 'active', createdAt: Date.now()
+        };
+        state.missions.unshift(inc);
+        state.knownMissions.push(inc.id);
+        if (state.knownMissions.length > 500) state.knownMissions.shift();
+        toastQueue.push(inc);
+        clearTimeout(toastT);
+        toastT = setTimeout(flushToasts, 300);
+      } else if (d.type === 'COMPLETE_MISSION') {
+        const mm = state.missions.find(i => i.id === d.missionId);
+        if (mm && mm.status !== 'completed') { mm.status = 'completed'; state.lovePoints += 150; triggerMissionPassed(); }
       }
     }
+    function flushToasts() {
+      const q = toastQueue; toastQueue = [];
+      if (!q.length) return;
+      showHudToast(q.length > 1 ? { ...q[0], title: q.length + ' NUEVAS MISIONES', desc: q.map(x => x.title).join(' · ') } : q[0]);
+    }
 
-    async function syncEvents() {
+    // ---- Envío: cola persistente con reintentos (no se pierde nada si falla la red)
+    async function postEvent(payload) {
+      const c = new AbortController();
+      const to = setTimeout(() => c.abort(), 10000);
       try {
-        const res = await fetch(getTopicUrl(true), { cache: 'no-store' });
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        const rawText = await res.text();
-        const lines = rawText.trim().split('\n').filter(Boolean);
-
-        let maxTs = state.lastEventTs || 0;
-        let sawPartner = false;
-
-        for (const line of lines) {
-          const wrapper = JSON.parse(line);
-          if (wrapper.event !== 'message' || !wrapper.message) continue;
-          let data;
-          try { data = JSON.parse(wrapper.message); } catch { continue; }
-          if (!data || data.senderId === DEVICE_ID) continue;
-
-          sawPartner = true;
-          if (data.name) state.partnerName = data.name;
-
-          if (data.ts <= (state.lastEventTs || 0)) continue;
-          if (data.ts > maxTs) maxTs = data.ts;
-
-          if (data.type === 'NEW_MISSION' && data.mission) {
-            const incoming = { ...data.mission, direction: 'inbox', status: 'active' };
-            if (!state.missions.some(m => m.id === incoming.id)) {
-              state.missions.unshift(incoming);
-              showHudToast(incoming);
-            }
-          } else if (data.type === 'COMPLETE_MISSION') {
-            const m = state.missions.find(item => item.id === data.missionId);
-            if (m && m.status !== 'completed') {
-              m.status = 'completed';
-              state.lovePoints += 150;
-              triggerMissionPassed();
-            }
+        let body = JSON.stringify({ ...payload, senderId: DEVICE_ID, ts: Date.now() });
+        if (new Blob([body]).size > 3800) { // ntfy limita a 4096 bytes por mensaje
+          const p = JSON.parse(body);
+          if (p.avatar) p.avatar = '💖';
+          if (p.mission) p.mission.fromAvatar = '💖';
+          body = JSON.stringify(p);
+        }
+        const r = await fetch(`${NTFY}/${topicName()}`, { method: 'POST', body, signal: c.signal });
+        if (r.ok) return { ok: true };
+        if (r.status === 429 || r.status >= 500) return { retry: (parseInt(r.headers.get('Retry-After')) || 30) * 1000, limited: r.status === 429 };
+        return { fatal: true };
+      } catch (e) { return { retry: 0 }; } finally { clearTimeout(to); }
+    }
+    function queueEvent(payload) { state.outbox.push({ payload, tries: 0 }); persist(); refreshNet(); flushOutbox(); }
+    async function flushOutbox() {
+      if (flushing || !state.outbox.length) return;
+      if (!navigator.onLine) return refreshNet();
+      flushing = true;
+      try {
+        while (state.outbox.length) {
+          const ev = state.outbox[0];
+          const r = await postEvent(ev.payload);
+          if (r.ok || r.fatal) {
+            state.outbox.shift();
+            const mm = ev.payload.mission && state.missions.find(i => i.id === ev.payload.mission.id);
+            if (mm) mm.delivered = r.ok ? true : 'fail';
+            persist(); render(); refreshNet();
+          } else {
+            ev.tries = (ev.tries || 0) + 1;
+            if (r.limited) setNet('wait', 'Servidor ocupado, reintentando...');
+            clearTimeout(flushT);
+            flushT = setTimeout(flushOutbox, r.retry || Math.min(60000, 2000 * 2 ** ev.tries));
+            persist(); refreshNet();
+            break;
           }
         }
+      } finally { flushing = false; }
+    }
+    function sendHello() { if (navigator.onLine) postEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar }); }
 
-        if (sawPartner) partnerOnline = true;
-        if (maxTs > (state.lastEventTs || 0)) {
-          state.lastEventTs = maxTs;
-          saveState();
-        } else {
-          render();
+    // ---- Recepción en vivo: UNA conexión SSE (en vez de 24+ peticiones/min que ntfy bloqueaba con 429)
+    function stopStream() {
+      clearTimeout(reconnectT);
+      if (es) { es.onopen = es.onmessage = es.onerror = null; es.close(); es = null; }
+    }
+    function openStream() {
+      stopStream();
+      if (!navigator.onLine) return setNet('off', 'Sin conexión a internet');
+      setNet('wait', 'Conectando...');
+      const src = new EventSource(`${NTFY}/${topicName()}/sse?since=${sinceParam()}`);
+      es = src; lastActivity = Date.now();
+      src.onopen = () => {
+        esFails = 0; lastActivity = Date.now(); stopPolling(); clearTimeout(sseRetryT);
+        setNet('live'); flushOutbox();
+        if (Date.now() - (state.lastHello || 0) > 300000) { state.lastHello = Date.now(); persist(); sendHello(); }
+      };
+      src.onmessage = (ev) => {
+        lastActivity = Date.now();
+        let m; try { m = JSON.parse(ev.data); } catch (e) { return; }
+        if (m.event === 'message') { handleRemote(m); scheduleSave(); }
+      };
+      src.onerror = () => {
+        if (es !== src) return;
+        stopStream(); esFails++; netProblem();
+        if (esFails >= 3) { startPolling(); sseRetryT = setTimeout(() => { esFails = 0; openStream(); }, 180000); }
+        else reconnectT = setTimeout(openStream, Math.min(30000, 1000 * 2 ** esFails) + Math.random() * 500);
+      };
+    }
+
+    // ---- Respaldo si el stream no funciona (redes que cortan conexiones largas): 1 petición cada ~15 s
+    async function pollOnce() {
+      const c = new AbortController();
+      const to = setTimeout(() => c.abort(), 10000);
+      try {
+        const r = await fetch(`${NTFY}/${topicName()}/json?poll=1&since=${sinceParam()}`, { cache: 'no-store', signal: c.signal });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        for (const line of (await r.text()).split('\n')) {
+          if (!line.trim()) continue;
+          try { const m = JSON.parse(line); if (m.event === 'message') handleRemote(m); } catch (e) {}
         }
-
-        updateConnUI(
-          partnerOnline ? 'paired' : 'ready',
-          partnerOnline
-            ? `Conectado con ${state.partnerName} (${state.roomCode})`
-            : `Sala ${state.roomCode} activa (esperando pareja)`
-        );
-      } catch (err) {
-        updateConnUI('error', 'Sin conexión a internet');
-      }
+        scheduleSave(); setNet('poll'); flushOutbox();
+      } catch (e) { netProblem(); } finally { clearTimeout(to); }
     }
+    function startPolling() {
+      if (pollT) return;
+      const loop = async () => {
+        if (!document.hidden) await pollOnce();
+        if (pollT !== null) pollT = setTimeout(loop, 15000 + Math.random() * 3000);
+      };
+      pollT = setTimeout(loop, 0);
+    }
+    function stopPolling() { clearTimeout(pollT); pollT = null; }
 
-    function startSyncLoop() {
-      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
-      syncEvents();
-      clearInterval(pollTimer);
-      pollTimer = setInterval(syncEvents, 2500);
+    function startRealtime() {
+      openStream(); flushOutbox();
       setInterval(() => {
-        sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
-      }, 15000);
+        if (!document.hidden && es && Date.now() - lastActivity > 100000) openStream(); // stream "zombi"
+        refreshNet();
+      }, 20000);
+      document.addEventListener('visibilitychange', () => {
+        if (document.hidden) return;
+        if (!es || es.readyState !== 1 || Date.now() - lastActivity > 20000) openStream(); // recupera lo perdido en segundo plano
+        flushOutbox();
+      });
+      window.addEventListener('online', () => { esFails = 0; openStream(); flushOutbox(); });
+      window.addEventListener('offline', () => setNet('off', 'Sin conexión a internet'));
     }
 
+    function switchRoom(code) {
+      state.roomCode = code; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; esFails = 0;
+      saveState(); openStream(); sendHello();
+    }
     function joinRoomFromInput() {
-      const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase();
-      if (!val) return;
-      state.roomCode = val;
-      state.lastEventTs = 0;
-      partnerOnline = false;
-      saveState();
-      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
-      syncEvents();
+      const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
+      if (val.length >= 4) switchRoom(val);
+    }
+    function newSecureRoom() {
+      if (confirm('Se creará una sala privada nueva. Tendrás que compartir el nuevo link con tu pareja. ¿Continuar?')) switchRoom(genRoomCode());
     }
 
     function updateConnUI(status, text) {
@@ -460,6 +551,8 @@
         dot.className = 'w-2 h-2 rounded-full bg-emerald-400 shadow-[0_0_8px_#34d399]';
       } else if (status === 'ready') {
         dot.className = 'w-2 h-2 rounded-full bg-cyan-400 shadow-[0_0_8px_#22d3ee]';
+      } else if (status === 'wait') {
+        dot.className = 'w-2 h-2 rounded-full bg-amber-400';
       } else {
         dot.className = 'w-2 h-2 rounded-full bg-red-400';
       }
@@ -482,12 +575,13 @@
         theme,
         direction: 'sent',
         status: 'active',
-        createdAt: Date.now()
+        createdAt: Date.now(),
+        delivered: false
       };
 
       state.missions.unshift(mission);
       saveState();
-      sendEvent({ type: 'NEW_MISSION', name: state.myName, mission });
+      queueEvent({ type: 'NEW_MISSION', name: state.myName, mission: { ...mission } });
 
       document.getElementById('mission-title').value = '';
       document.getElementById('mission-desc').value = '';
@@ -502,7 +596,7 @@
       state.lovePoints += 150;
       saveState();
       triggerMissionPassed();
-      sendEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: id });
+      queueEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: id });
     }
 
     function deleteMission(id) {
@@ -587,7 +681,7 @@
                   ✓ MARCAR COMPLETADA
                 </button>
               ` : m.status === 'active' && m.direction === 'sent' ? `
-                <span class="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold">⏳ En curso por ${escapeHtml(state.partnerName)}</span>
+                <span class="text-[11px] uppercase tracking-wider text-amber-300/90 font-semibold">${m.delivered === false ? '📡 Enviando...' : m.delivered === 'fail' ? '⚠ No se pudo enviar' : '✓ Enviada · ⏳ En curso por ' + escapeHtml(state.partnerName)}</span>
               ` : `
                 <span class="text-[11px] uppercase tracking-wider text-emerald-400 font-bold">★ MISIÓN SUPERADA (+150 ♥)</span>
               `}
@@ -654,11 +748,14 @@
         const img = new Image();
         img.onload = () => {
           const canvas = document.createElement('canvas');
-          canvas.width = 96;
-          canvas.height = 96;
+          canvas.width = 64;
+          canvas.height = 64;
           const ctx = canvas.getContext('2d');
-          ctx.drawImage(img, 0, 0, 96, 96);
-          state.myAvatar = canvas.toDataURL('image/jpeg', 0.75);
+          const s = Math.min(img.width, img.height);
+          ctx.drawImage(img, (img.width - s) / 2, (img.height - s) / 2, s, s, 0, 0, 64, 64);
+          let q = 0.6, d;
+          do { d = canvas.toDataURL('image/jpeg', q); q -= 0.15; } while (d.length > 2600 && q > 0.2);
+          state.myAvatar = d;
           updateAvatarPreview(state.myAvatar);
         };
         img.src = ev.target.result;
@@ -670,7 +767,7 @@
       const name = document.getElementById('profile-name').value.trim();
       if (name) state.myName = name;
       saveState();
-      sendEvent({ type: 'PING', name: state.myName, avatar: state.myAvatar });
+      sendHello();
       closeModal('profile-modal');
     }
 
@@ -687,11 +784,12 @@
     }
 
     if ('serviceWorker' in navigator) {
-      navigator.serviceWorker.register('sw.js').catch(() => {});
+      navigator.serviceWorker.register('sw.js', { updateViaCache: 'none' }).catch(() => {});
     }
 
     render();
-    startSyncLoop();
+    refreshNet();
+    startRealtime();
   </script>
 </body>
 </html>
