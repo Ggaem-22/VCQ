@@ -1,4 +1,4 @@
-const CACHE = 'vice-quest-v5';
+const CACHE = 'vice-quest-v6';
 const ASSETS = ['./', './index.html', './manifest.json', './icon.svg'];
 
 self.addEventListener('install', (e) => {

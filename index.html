@@ -90,7 +90,7 @@
         </div>
         <div>
           <h1 class="font-hud text-lg font-bold tracking-wider uppercase leading-none text-white">VICE QUEST</h1>
-          <div class="flex items-center gap-1.5 mt-0.5">
+          <div onclick="reconnectNow()" class="flex items-center gap-1.5 mt-0.5 cursor-pointer">
             <span id="conn-dot" class="w-2 h-2 rounded-full bg-amber-400"></span>
             <span id="conn-text" class="text-[11px] text-slate-300 font-medium">Iniciando...</span>
           </div>
@@ -103,7 +103,7 @@
           <span id="love-points">0</span>
         </div>
         <button onclick="openModal('pair-modal')" class="bg-pink-600/20 hover:bg-pink-600/30 border border-pink-500/40 text-pink-300 px-3 py-1.5 rounded-lg text-xs font-semibold flex items-center gap-1.5 transition">
-          <span>🔗</span> Sala
+          <span>🔗</span> Conexión
         </button>
         <button onclick="openModal('profile-modal')" class="bg-white/5 hover:bg-white/10 border border-white/10 text-slate-200 p-1.5 rounded-lg text-xs transition" title="Perfil">
           ⚙️
@@ -187,28 +187,19 @@
     </div>
   </div>
 
-  <!-- MODAL: SALA COMPARTIDA HTTPS -->
+  <!-- MODAL: CONEXIÓN -->
   <div id="pair-modal" class="fixed inset-0 z-40 bg-black/80 backdrop-blur-sm hidden items-center justify-center p-4">
     <div class="bg-[#0d152e] border border-cyan-500/40 w-full max-w-md rounded-2xl p-5 shadow-2xl">
       <div class="flex items-center justify-between mb-3">
-        <h3 class="font-hud text-2xl font-bold uppercase text-white">SALA DE PAREJA</h3>
+        <h3 class="font-hud text-2xl font-bold uppercase text-white">CONEXIÓN</h3>
         <button onclick="closeModal('pair-modal')" class="text-slate-400 hover:text-white text-xl px-2">✕</button>
       </div>
-      <p class="text-xs text-slate-300 leading-relaxed mb-4">
-        Ambos dispositivos deben usar el <strong>mismo código de sala</strong>. Comparte el link o escribe el mismo código en los dos.
-      </p>
+      <p class="text-xs text-slate-300 leading-relaxed mb-3">Los dos teléfonos se conectan solos a la misma sala. Si ves que no conecta, toca el botón.</p>
+      <button onclick="reconnectNow()" class="w-full py-3 rounded-xl bg-pink-600 hover:bg-pink-500 text-white font-hud text-lg uppercase font-bold tracking-wider transition">🔄 CONECTAR AHORA</button>
+      <div id="pair-status-box" class="mt-3 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">Estado: Verificando...</div>
+      <div id="diag" class="mt-2 text-[10px] text-slate-500 text-center break-all"></div>
 
-      <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
-        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Tu Sala Actual</div>
-        <div class="flex items-center justify-between mt-1">
-          <span id="my-room-code" class="font-hud text-2xl font-bold tracking-widest text-cyan-400">VQ-0000</span>
-          <button onclick="copyInviteLink()" class="bg-cyan-500/20 hover:bg-cyan-500/30 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">
-            Compartir Link
-          </button>
-        </div>
-      </div>
-
-      <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
+      <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mt-4">
         <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">📲 Notificaciones en el teléfono</div>
         <p class="text-[11px] text-slate-300 mt-1 leading-relaxed">Instala la app gratis <strong>ntfy</strong>, toca "+" y suscríbete a este tema (es el buzón de ESTE teléfono):</p>
         <div class="flex items-center gap-2 mt-2">
@@ -216,23 +207,6 @@
           <button onclick="copyTopic()" class="bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">Copiar</button>
         </div>
       </div>
-
-      <button onclick="newSecureRoom()" class="w-full mb-4 text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 rounded-lg py-2">🔒 Crear sala privada nueva (código largo)</button>
-
-      <div class="space-y-2">
-        <label class="block text-[11px] uppercase tracking-wider text-slate-400 font-semibold">Cambiar a la sala de tu pareja</label>
-        <div class="flex gap-2">
-          <input id="room-code-input" type="text" placeholder="EJ: VQ-8492" class="flex-1 bg-black/40 border border-white/15 focus:border-cyan-400 rounded-lg px-3 py-2 text-white font-hud uppercase tracking-wider outline-none" />
-          <button onclick="joinRoomFromInput()" class="bg-pink-600 hover:bg-pink-500 text-white font-bold text-xs px-4 py-2 rounded-lg uppercase">
-            Unirse
-          </button>
-        </div>
-      </div>
-
-      <div id="pair-status-box" class="mt-4 text-xs text-center py-2 px-3 rounded-lg bg-white/5 text-slate-300">
-        Estado: Verificando...
-      </div>
-      <div id="diag" class="mt-2 text-[10px] text-slate-500 text-center break-all"></div>
     </div>
   </div>
 
@@ -276,21 +250,17 @@
     const DEVICE_ID = localStorage.getItem('vq_device_id') || ('dev-' + Math.random().toString(36).substring(2, 10));
     localStorage.setItem('vq_device_id', DEVICE_ID);
 
+    const ROOM_FIXED = 'VQ-NSKFBMBDDBBE'; // sala única de ustedes dos
     let saved = {};
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (e) {}
     let state = Object.assign({
       roomCode: genRoomCode(), myName: 'Yo', myAvatar: '😎', partnerName: 'Mi Pareja', partnerAvatar: '💖',
       lovePoints: 0, lastId: '', seenIds: [], knownMissions: [], outbox: [], partnerSeenAt: 0, lastHello: 0, pushTopic: '', partnerPush: '', stateV: 0, missions: []
     }, saved);
-    if (state.stateV !== 4) { state.stateV = 4; state.lastId = ''; state.seenIds = []; state.partnerPush = ''; }
+    if (state.stateV !== 6) { state.stateV = 6; state.lastId = ''; state.seenIds = []; state.partnerPush = ''; }
+    state.roomCode = ROOM_FIXED;
     if (!state.pushTopic) state.pushTopic = 'vqpush_' + Array.from(crypto.getRandomValues(new Uint8Array(16)), x => 'abcdefghijklmnopqrstuvwxyz0123456789'[x % 36]).join('');
 
-    const urlRoom = new URLSearchParams(window.location.search).get('room') || new URLSearchParams(window.location.search).get('pair');
-    if (urlRoom) {
-      const c = urlRoom.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-      if (c.length >= 4 && c !== state.roomCode) { state.roomCode = c; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; }
-      try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
-    }
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
 
     let currentTab = 'inbox';
@@ -355,7 +325,9 @@
     let es = null, esFails = 0, reconnectT = null, pollT = null, sseRetryT = null, lastActivity = 0;
     let flushing = false, flushT = null, toastQueue = [], toastT = null, saveT = null;
     let netKind = 'wait', netText = 'Conectando...';
-    const APP_V = 'v5';
+    const APP_V = 'v6';
+    let lastReply = 0;
+    const resentAt = {};
     const diag = { rx: 0, prx: 0, tx: 0, err: '' };
 
     function genRoomCode() {
@@ -409,9 +381,11 @@
       state.partnerSeenAt = Math.max(state.partnerSeenAt || 0, (m.time || 0) * 1000);
       if (typeof d.name === 'string' && d.name.trim()) state.partnerName = d.name.trim().slice(0, 20);
       if (typeof d.push === 'string' && /^vqpush_[a-z0-9]{10,40}$/.test(d.push)) {
-        const hadPush = !!state.partnerPush;
         state.partnerPush = d.push;
-        if (!hadPush && Date.now() - (state.lastHello || 0) > 60000) { state.lastHello = Date.now(); sendHello(); }
+      }
+      if (d.type === 'HELLO' && (m.time || 0) * 1000 > Date.now() - 120000) { // solo saludos recientes, no repetidos del historial
+        if (Array.isArray(d.have)) resyncWith(d.have);
+        if (!d.re && Date.now() - lastReply > 30000) { lastReply = Date.now(); sendHello(true); }
       }
 
       if (d.type === 'NEW_MISSION' && d.mission && ID_RE.test(String(d.mission.id))) {
@@ -485,7 +459,7 @@
       } finally { flushing = false; }
     }
     function notifyPartner(p) {
-      if (!state.partnerPush || (p.type !== 'NEW_MISSION' && p.type !== 'COMPLETE_MISSION')) return;
+      if (p.resync || !state.partnerPush || (p.type !== 'NEW_MISSION' && p.type !== 'COMPLETE_MISSION')) return;
       const name = String(p.name || 'Tu pareja').slice(0, 20);
       const n = p.type === 'NEW_MISSION'
         ? { t: `🎮 ${name} te envió una misión`, m: `${p.mission.title}\n${p.mission.desc}` }
@@ -493,9 +467,29 @@
       const q = `title=${encodeURIComponent(n.t)}&priority=4&click=${encodeURIComponent(location.origin + location.pathname)}`;
       fetch(`${NTFY}/${state.partnerPush}?${q}`, { method: 'POST', body: n.m }).catch(() => {});
     }
-    function sendHello() {
+    function sendHello(re) {
       if (state.outbox.some(e => e.payload.type === 'HELLO')) return;
-      queueEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar, push: state.pushTopic });
+      queueEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar, push: state.pushTopic, re: !!re,
+        have: state.missions.slice(0, 40).map(m => m.id + (m.status === 'completed' ? '!' : '')) });
+    }
+    // Reenvía lo que mi pareja no tiene (misiones que le mandé o confirmaciones que se perdieron mientras estaba desconectada)
+    function resyncWith(have) {
+      const theirs = {};
+      have.slice(0, 60).forEach(s => { const id = String(s).replace('!', ''); if (ID_RE.test(id)) theirs[id] = String(s).endsWith('!'); });
+      const now = Date.now();
+      let n = 0;
+      for (const m of state.missions) {
+        if (n >= 10) break;
+        if (now - (resentAt[m.id] || 0) < 6 * 3600000) continue;
+        if (state.outbox.some(e => (e.payload.mission && e.payload.mission.id === m.id) || e.payload.missionId === m.id)) continue;
+        if (m.direction === 'sent' && m.status === 'active' && !(m.id in theirs) && now - (m.createdAt || 0) < 7 * 86400000) {
+          resentAt[m.id] = now; n++;
+          queueEvent({ type: 'NEW_MISSION', name: state.myName, mission: { ...m }, resync: true });
+        } else if (m.direction === 'inbox' && m.status === 'completed' && (m.id in theirs) && !theirs[m.id]) {
+          resentAt[m.id] = now; n++;
+          queueEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: m.id, missionTitle: m.title, resync: true });
+        }
+      }
     }
 
     // ---- Recepción en vivo: UNA conexión SSE (en vez de 24+ peticiones/min que ntfy bloqueaba con 429)
@@ -512,7 +506,7 @@
       src.onopen = () => {
         esFails = 0; lastActivity = Date.now(); stopPolling(); clearTimeout(sseRetryT);
         setNet('live'); flushOutbox();
-        if (Date.now() - (state.lastHello || 0) > 300000) { state.lastHello = Date.now(); persist(); sendHello(); }
+        setTimeout(sendHello, 2000); // tras recibir lo pendiente, avisa a tu pareja para sincronizar
       };
       src.addEventListener('keepalive', () => { lastActivity = Date.now(); });
       src.onmessage = (ev) => {
@@ -578,6 +572,7 @@
       const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
       if (val.length >= 4) switchRoom(val);
     }
+    function reconnectNow() { esFails = 0; stopPolling(); clearTimeout(sseRetryT); openStream(); flushOutbox(); sendHello(); }
     function copyTopic() {
       try { navigator.clipboard.writeText(state.pushTopic); alert('Tema copiado. Pégalo en la app ntfy.'); } catch (e) { prompt('Copia este tema:', state.pushTopic); }
     }
@@ -662,7 +657,6 @@
     function render() {
       document.getElementById('love-points').textContent = state.lovePoints;
       document.getElementById('modal-partner-name').textContent = state.partnerName;
-      document.getElementById('my-room-code').textContent = state.roomCode;
       document.getElementById('my-topic').textContent = state.pushTopic;
 
       const inboxActive = state.missions.filter(m => m.direction === 'inbox' && m.status === 'active');
