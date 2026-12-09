@@ -208,6 +208,15 @@
         </div>
       </div>
 
+      <div class="bg-black/40 border border-white/10 rounded-xl p-3.5 mb-4">
+        <div class="text-[11px] uppercase tracking-wider text-slate-400 font-semibold">📲 Notificaciones en el teléfono</div>
+        <p class="text-[11px] text-slate-300 mt-1 leading-relaxed">Instala la app gratis <strong>ntfy</strong> (Android / iPhone), toca "+" y suscríbete a este tema (es el buzón de ESTE teléfono):</p>
+        <div class="flex items-center gap-2 mt-2">
+          <code id="my-topic" class="flex-1 text-[10px] text-cyan-300 break-all"></code>
+          <button onclick="copyTopic()" class="bg-cyan-500/20 border border-cyan-400/40 text-cyan-300 text-xs font-bold px-3 py-1.5 rounded-lg">Copiar</button>
+        </div>
+      </div>
+
       <button onclick="newSecureRoom()" class="w-full mb-4 text-xs font-bold text-cyan-300 bg-cyan-500/10 border border-cyan-400/30 rounded-lg py-2">🔒 Crear sala privada nueva (código largo)</button>
 
       <div class="space-y-2">
@@ -270,13 +279,16 @@
     try { saved = JSON.parse(localStorage.getItem(STORAGE_KEY)) || {}; } catch (e) {}
     let state = Object.assign({
       roomCode: genRoomCode(), myName: 'Yo', myAvatar: '😎', partnerName: 'Mi Pareja', partnerAvatar: '💖',
-      lovePoints: 0, lastId: '', seenIds: [], knownMissions: [], outbox: [], partnerSeenAt: 0, lastHello: 0, missions: []
+      lovePoints: 0, lastId: '', seenIds: [], knownMissions: [], outbox: [], partnerSeenAt: 0, lastHello: 0, side: 'a', missions: []
     }, saved);
+    if (saved.roomCode && !saved.side) { // versión anterior: reemparejar con el nuevo sistema
+      state.roomCode = genRoomCode(); state.side = 'a'; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0;
+    }
 
     const urlRoom = new URLSearchParams(window.location.search).get('room') || new URLSearchParams(window.location.search).get('pair');
     if (urlRoom) {
       const c = urlRoom.trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-      if (c.length >= 4 && c !== state.roomCode) { state.roomCode = c; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; }
+      if (c.length >= 4 && c !== state.roomCode) { state.roomCode = c; state.side = 'b'; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; }
       try { history.replaceState(null, '', window.location.pathname); } catch (e) {}
     }
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {}
@@ -339,7 +351,7 @@
 
     // ===== TRANSPORTE NTFY: stream en vivo (SSE) + cola de envío con reintentos =====
     const NTFY = 'https://ntfy.sh';
-    const ID_RE = /^M-\d{10,}-\d{1,4}$/;
+    const ID_RE = /^M-\d{10,}-\d{1,4}$/i;
     let es = null, esFails = 0, reconnectT = null, pollT = null, sseRetryT = null, lastActivity = 0;
     let flushing = false, flushT = null, toastQueue = [], toastT = null, saveT = null;
     let netKind = 'wait', netText = 'Conectando...';
@@ -348,7 +360,9 @@
       const a = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
       return 'VQ-' + Array.from(crypto.getRandomValues(new Uint8Array(10)), x => a[x % 32]).join('');
     }
-    function topicName() { return 'vicequest_gtavi_room_' + state.roomCode.replace(/[^A-Z0-9-]/g, ''); }
+    function topicFor(side) { return 'vicequest_gtavi_room_' + state.roomCode.replace(/[^A-Z0-9-]/g, '') + '_' + side; }
+    function myTopic() { return topicFor(state.side); }
+    function partnerTopic() { return topicFor(state.side === 'a' ? 'b' : 'a'); }
     function sinceParam() { return encodeURIComponent(state.lastId || 'all'); }
     function persist() { try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (e) {} }
     function scheduleSave() { clearTimeout(saveT); saveT = setTimeout(saveState, 60); }
@@ -379,35 +393,36 @@
       return (a.length > 0 && a.length <= 8 && !/[<>"'&:]/.test(a)) ? a : '💖';
     }
 
-    // ---- Recepción: idempotente (por ID de ntfy y por ID de misión), sin depender del reloj del teléfono
+    // ---- Recepción: idempotente (por ID de ntfy y de misión), sin depender del reloj del teléfono
     function handleRemote(m) {
       if (!m.id || state.seenIds.includes(m.id)) return;
       state.seenIds.push(m.id);
       if (state.seenIds.length > 400) state.seenIds.shift();
       state.lastId = m.id;
-      let d;
-      try { d = JSON.parse(m.message); } catch (e) { return; }
-      if (!d || typeof d !== 'object' || d.senderId === DEVICE_ID) return;
-
+      const t = Array.isArray(m.tags) ? m.tags : [];
+      if (t[0] !== 'vq2') return;
+      const id = String(t[2] || '').toUpperCase();
+      if (!ID_RE.test(id)) return;
       state.partnerSeenAt = Math.max(state.partnerSeenAt || 0, (m.time || 0) * 1000);
-      if (typeof d.name === 'string' && d.name.trim()) state.partnerName = d.name.trim().slice(0, 20);
 
-      if (d.type === 'NEW_MISSION' && d.mission && ID_RE.test(String(d.mission.id))) {
-        const x = d.mission;
-        if (state.missions.some(i => i.id === x.id) || state.knownMissions.includes(x.id)) return;
+      if (t[1] === 'NEW_MISSION') {
+        if (state.missions.some(i => i.id === id) || state.knownMissions.includes(id)) return;
+        const lines = String(m.message || '').split('\n');
+        const name = String(t[4] || state.partnerName).slice(0, 20);
+        state.partnerName = name;
         const inc = {
-          id: x.id, title: String(x.title || '').slice(0, 36), desc: String(x.desc || '').slice(0, 160),
-          fromName: String(x.fromName || state.partnerName).slice(0, 20), fromAvatar: cleanAvatar(x.fromAvatar),
-          theme: x.theme === 'cyan' ? 'cyan' : 'pink', direction: 'inbox', status: 'active', createdAt: Date.now()
+          id, title: lines[0].slice(0, 36), desc: lines.slice(1).join(' ').slice(0, 160), fromName: name,
+          fromAvatar: (t[5] && t[5] !== '-') ? cleanAvatar(t[5]) : '💖',
+          theme: t[3] === 'cyan' ? 'cyan' : 'pink', direction: 'inbox', status: 'active', createdAt: Date.now()
         };
         state.missions.unshift(inc);
-        state.knownMissions.push(inc.id);
+        state.knownMissions.push(id);
         if (state.knownMissions.length > 500) state.knownMissions.shift();
         toastQueue.push(inc);
         clearTimeout(toastT);
         toastT = setTimeout(flushToasts, 300);
-      } else if (d.type === 'COMPLETE_MISSION') {
-        const mm = state.missions.find(i => i.id === d.missionId);
+      } else if (t[1] === 'COMPLETE_MISSION') {
+        const mm = state.missions.find(i => i.id === id);
         if (mm && mm.status !== 'completed') { mm.status = 'completed'; state.lovePoints += 150; triggerMissionPassed(); }
       }
     }
@@ -418,18 +433,22 @@
     }
 
     // ---- Envío: cola persistente con reintentos (no se pierde nada si falla la red)
+    function toNtfy(p) {
+      const name = String(p.name || 'Tu pareja').slice(0, 20);
+      const click = location.origin + location.pathname;
+      if (p.type === 'NEW_MISSION') {
+        const x = p.mission;
+        const av = (x.fromAvatar && x.fromAvatar.length <= 8 && !x.fromAvatar.startsWith('data:')) ? x.fromAvatar : '-';
+        return { title: `🎮 ${name} te envió una misión`, message: `${x.title}\n${x.desc}`, tags: ['vq2', 'NEW_MISSION', x.id, x.theme === 'cyan' ? 'cyan' : 'pink', name, av], priority: 4, click };
+      }
+      return { title: `✅ ${name} completó tu misión`, message: p.missionTitle || 'Misión superada', tags: ['vq2', 'COMPLETE_MISSION', p.missionId], priority: 4, click };
+    }
     async function postEvent(payload) {
       const c = new AbortController();
       const to = setTimeout(() => c.abort(), 10000);
       try {
-        let body = JSON.stringify({ ...payload, senderId: DEVICE_ID, ts: Date.now() });
-        if (new Blob([body]).size > 3800) { // ntfy limita a 4096 bytes por mensaje
-          const p = JSON.parse(body);
-          if (p.avatar) p.avatar = '💖';
-          if (p.mission) p.mission.fromAvatar = '💖';
-          body = JSON.stringify(p);
-        }
-        const r = await fetch(`${NTFY}/${topicName()}`, { method: 'POST', body, signal: c.signal });
+        const body = JSON.stringify({ topic: partnerTopic(), ...toNtfy(payload) });
+        const r = await fetch(`${NTFY}/`, { method: 'POST', body, signal: c.signal });
         if (r.ok) return { ok: true };
         if (r.status === 429 || r.status >= 500) return { retry: (parseInt(r.headers.get('Retry-After')) || 30) * 1000, limited: r.status === 429 };
         return { fatal: true };
@@ -460,7 +479,7 @@
         }
       } finally { flushing = false; }
     }
-    function sendHello() { if (navigator.onLine) postEvent({ type: 'HELLO', name: state.myName, avatar: state.myAvatar }); }
+    function sendHello() {}
 
     // ---- Recepción en vivo: UNA conexión SSE (en vez de 24+ peticiones/min que ntfy bloqueaba con 429)
     function stopStream() {
@@ -471,7 +490,7 @@
       stopStream();
       if (!navigator.onLine) return setNet('off', 'Sin conexión a internet');
       setNet('wait', 'Conectando...');
-      const src = new EventSource(`${NTFY}/${topicName()}/sse?since=${sinceParam()}`);
+      const src = new EventSource(`${NTFY}/${myTopic()}/sse?since=${sinceParam()}`);
       es = src; lastActivity = Date.now();
       src.onopen = () => {
         esFails = 0; lastActivity = Date.now(); stopPolling(); clearTimeout(sseRetryT);
@@ -496,7 +515,7 @@
       const c = new AbortController();
       const to = setTimeout(() => c.abort(), 10000);
       try {
-        const r = await fetch(`${NTFY}/${topicName()}/json?poll=1&since=${sinceParam()}`, { cache: 'no-store', signal: c.signal });
+        const r = await fetch(`${NTFY}/${myTopic()}/json?poll=1&since=${sinceParam()}`, { cache: 'no-store', signal: c.signal });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         for (const line of (await r.text()).split('\n')) {
           if (!line.trim()) continue;
@@ -530,16 +549,19 @@
       window.addEventListener('offline', () => setNet('off', 'Sin conexión a internet'));
     }
 
-    function switchRoom(code) {
-      state.roomCode = code; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; esFails = 0;
+    function switchRoom(code, side) {
+      state.roomCode = code; state.side = side; state.lastId = ''; state.seenIds = []; state.partnerSeenAt = 0; esFails = 0;
       saveState(); openStream(); sendHello();
     }
     function joinRoomFromInput() {
       const val = (document.getElementById('room-code-input').value || '').trim().toUpperCase().replace(/[^A-Z0-9-]/g, '');
-      if (val.length >= 4) switchRoom(val);
+      if (val.length >= 4) switchRoom(val, 'b');
+    }
+    function copyTopic() {
+      try { navigator.clipboard.writeText(myTopic()); alert('Tema copiado. Pégalo en la app ntfy.'); } catch (e) { prompt('Copia este tema:', myTopic()); }
     }
     function newSecureRoom() {
-      if (confirm('Se creará una sala privada nueva. Tendrás que compartir el nuevo link con tu pareja. ¿Continuar?')) switchRoom(genRoomCode());
+      if (confirm('Se creará una sala privada nueva. Tendrás que compartir el nuevo link con tu pareja. ¿Continuar?')) switchRoom(genRoomCode(), 'a');
     }
 
     function updateConnUI(status, text) {
@@ -596,7 +618,7 @@
       state.lovePoints += 150;
       saveState();
       triggerMissionPassed();
-      queueEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: id });
+      queueEvent({ type: 'COMPLETE_MISSION', name: state.myName, missionId: id, missionTitle: m.title });
     }
 
     function deleteMission(id) {
@@ -620,6 +642,7 @@
       document.getElementById('love-points').textContent = state.lovePoints;
       document.getElementById('modal-partner-name').textContent = state.partnerName;
       document.getElementById('my-room-code').textContent = state.roomCode;
+      document.getElementById('my-topic').textContent = myTopic();
 
       const inboxActive = state.missions.filter(m => m.direction === 'inbox' && m.status === 'active');
       const sentActive = state.missions.filter(m => m.direction === 'sent' && m.status === 'active');
